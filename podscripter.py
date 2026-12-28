@@ -515,6 +515,10 @@ def _write_merge_metadata_dump(merge_metadata, output_file: str):
                 merge_num += 1
 
 
+# A sentence that starts with a number, but not a list item ("5. Utiliza", "5) Utiliza").
+_LEADING_NUMBER_RE = re.compile(r'[¿¡"\'(]*(?!\d+[.)]\s)\d')
+
+
 def _write_txt(sentences, output_file, language: str | None = None):
     """
     Write sentences to TXT file with speaker-aware paragraph breaks.
@@ -532,12 +536,16 @@ def _write_txt(sentences, output_file, language: str | None = None):
         """Capitalize the first letter of a sentence if it's lowercase, handling special chars.
 
         A sentence that starts with a domain is left alone ("www.tierragrata.org
-        tiene…", not "Www.…"; v0.16.2, #20).
+        tiene…", not "Www.…"; v0.16.2, #20), and so is one that starts with a
+        number ("29 dólares al mes.", v0.19.2, #27) unless it is a list item
+        ("5. utiliza…" -> "5. Utiliza…").
         """
         if not text:
             return text
         first_token = text.lstrip('¿¡"\'(').split(maxsplit=1)
         if first_token and mask_domains(first_token[0], use_exclusions=True, language=language) != first_token[0]:
+            return text
+        if _LEADING_NUMBER_RE.match(text):
             return text
         # Find the first alphabetic character
         for i, char in enumerate(text):

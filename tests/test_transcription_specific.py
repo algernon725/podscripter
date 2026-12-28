@@ -1,15 +1,15 @@
 """
-Specific regression tests for Spanish intro formatting and exclamation handling
-using a snippet from Episodio174 human-verified transcript.
+Regression tests for Spanish intro formatting and exclamation handling, from
+Episodio174. Text only: no audio or models, so they run in the default suite.
 """
 
 import re
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import restore_punctuation, transcript
 
-pytestmark = pytest.mark.transcription
+pytestmark = pytest.mark.core
 
 
 def normalize(text: str) -> str:
@@ -24,6 +24,7 @@ def test_no_exclamation_plus_period():
     assert "!." not in norm, f"Found forbidden sequence '!.': {norm}"
 
 
-def test_greeting_and_question_formatting():
-    out = normalize(restore_punctuation("hola para todos como estan", "es"))
-    assert out.startswith("Hola para todos, ¿"), out
+def test_greeting_and_question_formatting(tmp_path):
+    """Whisper's greeting comma and mid-sentence '¿' reach the transcript (#39)."""
+    text = "Hola para todos, ¿cómo están?"
+    assert transcript(text, "es", tmp_path) == text

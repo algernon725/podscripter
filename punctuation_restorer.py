@@ -1330,7 +1330,7 @@ def _should_add_terminal_punctuation(text: str, language: str, context: str | No
         # No continuation words, question detection or short-phrase rules: those
         # are all language-specific. Keep Whisper's terminal whatever its script.
         return _ensure_generic_terminal(text)
-    if text.endswith(('.', '!', '?')):
+    if text.endswith(('.', '!', '?', '…')):
         return text
     
     context = context or PunctuationContext.STANDALONE_SEGMENT

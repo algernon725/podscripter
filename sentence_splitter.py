@@ -879,10 +879,11 @@ class SentenceSplitter:
             # and next word is a connector, remove the period AND lowercase the connector
             # BUT ONLY if the same speaker continues - different speakers should keep the period
             # NOTE: Only merge on periods (.), NOT on ? or ! - questions and exclamations are
-            # complete thoughts that should remain separate even when followed by connectors
+            # complete thoughts that should remain separate even when followed by connectors.
+            # A connector that opens its own question ("¿Y") doesn't merge either.
             if not should_end and i + 1 < len(words):
                 next_word_clean = words[i + 1].lower().strip('.,;:!?¿¡')
-                if next_word_clean in self.CONNECTOR_WORDS and word.rstrip().endswith('.'):
+                if self._continues_with_connector(words[i + 1]) and word.rstrip().endswith('.'):
                     # Check if same speaker continues
                     speaker_at_current = None
                     speaker_at_next = None
@@ -1812,6 +1813,18 @@ class SentenceSplitter:
                 return j
         return current_index
 
+    def _continues_with_connector(self, next_word: str) -> bool:
+        """
+        Whether ``next_word`` is a connector that carries on the previous sentence.
+
+        A connector behind an opening ``¿``/``¡`` starts a question or exclamation of
+        its own. Merging it deleted both the period and the mark: "Correcto. ¿Y
+        pañales?" became "¿Correcto y pañales?" (v0.19.2, #25).
+        """
+        if next_word.startswith(('¿', '¡')):
+            return False
+        return next_word.lower().strip('.,;:!?') in self.CONNECTOR_WORDS
+
     def _get_speaker_at_word(
         self,
         word_index: int,
@@ -1905,7 +1918,7 @@ class SentenceSplitter:
                 
                 self.logger.debug(f"    Next word: '{next_first_word}', clean: '{next_word_clean}', is_connector: {next_word_clean in self.CONNECTOR_WORDS}")
                 
-                if next_word_clean in self.CONNECTOR_WORDS:
+                if self._continues_with_connector(next_first_word):
                     # Check if same speaker continues
                     sentence_end_word_idx = current_word_idx + sentence_word_count - 1
                     next_start_word_idx = current_word_idx + sentence_word_count
