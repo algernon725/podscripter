@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.2] - 2026-12-28
+
+Fixes three places where the transcript changed what Whisper wrote. A question starting with "¿Y" or "¿O" no longer runs into the sentence before it: "Interesante. ¿Y por cuántos años…?" used to come out as "Interesante y por cuántos años…?".
+
+### Fixed
+- **Questions that start with "¿Y" or "¿O" stay separate** (#25). With speaker detection on, the period before them and the "¿" were both removed when the same speaker was talking, so "Correcto. ¿Y pañales?" became "¿Correcto y pañales?".
+- **The word after a leading number keeps its lowercase letter** (#27). "29 dólares al mes." no longer becomes "29 Dólares al mes.", and "1st place" no longer becomes "1St place". List items such as "5. Utiliza…" are still capitalized.
+- **No extra period after "…"** in English, French, German and Portuguese (#28). "or…." is now "or…". Spanish was fixed in 0.19.1.
+
+### Developers
+- **#25**: both same-speaker connector merges in `SentenceSplitter` (inline in `_evaluate_boundaries()`, and `_process_whisper_punctuation()`) stripped `¿¡` before the connector check, so `¿Y` counted as `y`; they then dropped the period and wrote the bare connector. New `_continues_with_connector()` returns False for a word opening with `¿`/`¡`. A plain `. Y` merges as before. The other cases in #25 came from the similarity model removed in 0.18.0.
+- **#27**: `_write_txt()`'s `_capitalize_first_letter()` took the first letter anywhere in the sentence. It now leaves text matching `_LEADING_NUMBER_RE` alone.
+- **#28**: `_should_add_terminal_punctuation()` didn't count `…` as a terminal. The 0.19.1 note that other languages already kept ellipses was true of `...`, not of a final `…`.
+- **Verified**: offline rebuild of 11 episodes (Episodio310–319, 321) against 0.19.1: 15 changes, 10 from #25 and 5 from #27, all matching the Whisper text. Nothing else changed.
+
+### Tests
+- New `test_txt_whisper_text_kept.py`, through `_assemble_sentences()` -> `_write_txt()`: 12 cases, 10 of which fail on 0.19.1. The other two check that a plain connector still merges and list items are still capitalized.
+- `test_transcription_specific.py` (#39): the greeting test used lowercase, unpunctuated input, an accepted limitation since #12/#13. It now uses text as Whisper writes it. The file needs no audio or model, so it moved from the `transcription` marker to the default suite.
+- Suite: **801 passed / 37 xfailed**. The `-m transcription` tier: 29 passed, 1 failed (`librispeech_test_clean_1221_135767_0010[single]`, #38, unchanged from 0.19.1).
+
 ## [0.19.1] - 2026-11-22
 
 Spanish transcripts keep the ellipses Whisper hears. A trailing-off "..." used to come out as a single period, so a sentence that continued after a pause read "Wow, suena. quiero ir yo también." (a period, then a lowercase word), and an unfinished thought like "Son como..." looked like a complete sentence ("Son como."). A "…" at the end of a sentence also got an extra period ("cuidan….").
