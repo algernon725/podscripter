@@ -131,6 +131,9 @@ def _whisper_display_name(model_name: str) -> str:
 DEDUPE_EPSILON_SEC = 0.05
 PROMPT_TAIL_CHARS = 200
 DEFAULT_VAD_FILTER = True
+# Below faster-whisper's default of 400 on purpose. 400 was in effect first, and was lowered
+# in 2025-08 right after a "first words drop" fix. Over 11 full episodes, 400 also lost more
+# words and punctuation than 200 (#38), so compare full episodes before changing this.
 DEFAULT_VAD_SPEECH_PAD_MS = 200
 
 # A speaker segment shorter than _convert_speaker_segments_to_char_ranges()'s
