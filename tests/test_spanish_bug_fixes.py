@@ -5,7 +5,7 @@ Tests the four specific bugs mentioned by the user.
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import restore_punctuation, transcript
 
 pytestmark = pytest.mark.core
 
@@ -34,22 +34,22 @@ def test_bug2_trailing_commas(text):
 
 
 @pytest.mark.parametrize("text", [
-    pytest.param("No se ha desestabilizado la economía, pero sabemos que en la mayoría sí.¿Así que por eso queremos analizar un poquito por qué está sucediendo esto y muchos de ustedes ya sabrán esas razones, si les gusta leer,", marks=pytest.mark.xfail(reason="Not a transcript bug: the TXT output is correct; this asserts restore_punctuation()[0] (#22)")),
+    "No se ha desestabilizado la economía, pero sabemos que en la mayoría sí.¿Así que por eso queremos analizar un poquito por qué está sucediendo esto y muchos de ustedes ya sabrán esas razones, si les gusta leer,",
     "Despidan a los empleados por los siguientes dos o tres meses, ¿no",
-    pytest.param("Sé cómo explicar un bailout en español, ¿tú sabes?¿No sé qué es eso", marks=pytest.mark.xfail(reason="Not a transcript bug: the TXT output is correct; this asserts restore_punctuation()[0] (#22)")),
+    "Sé cómo explicar un bailout en español, ¿tú sabes?¿No sé qué es eso",
 ])
-def test_bug3_inverted_question_marks_mid_sentence(text):
+def test_bug3_inverted_question_marks_mid_sentence(text, tmp_path):
     """Inverted question marks should not appear improperly fused to preceding punctuation."""
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert result[-1] in '.?!', f"Missing end punctuation: {result!r}"
     assert '.¿' not in result, f"Period immediately followed by ¿: {result!r}"
     assert '?¿' not in result, f"? immediately followed by ¿: {result!r}"
 
 
-def test_bug4_question_mark_after_period():
+def test_bug4_question_mark_after_period(tmp_path):
     """'.?¿' sequences should be cleaned up."""
     text = "Vamos a levantar de esto, vamos a salir de esto, tenemos que reconocer.?¿La realidad, estar conscientes de qué está pasando alrededor de nosotros, ser conscientes de que sí"
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert '.?¿' not in result, f"Found .?¿ sequence: {result!r}"
     assert result[-1] in '.?!', f"Missing end punctuation: {result!r}"
 

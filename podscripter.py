@@ -51,7 +51,6 @@ from tempfile import TemporaryDirectory, NamedTemporaryFile
 
 from punctuation_restorer import (
     restore_punctuation,
-    _normalize_comma_spacing,
 )
 from domain_utils import (
     fix_spaced_domains,
@@ -76,8 +75,7 @@ FOCUS_LANGS = {"en", "es", "fr", "pt"}
 # A language with no entry here gets an empty list, i.e. the pass is a no-op.
 # Until v0.13.0 it fell back to the Spanish list instead, which corrupted English:
 # Spanish "U" (= "or" before o-) lowercased the acronym in "the U.S. Capitol",
-# and the resulting "the u.S." then defeated the initials guard in
-# _finalize_text_common(), yielding "the u. S. Capitol".
+# which came out as "the u. S. Capitol".
 #
 # Keep these lists conservative. Only add a word that is never legitimately
 # capitalized mid-sentence in that language. Single letters are excluded on

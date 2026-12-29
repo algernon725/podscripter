@@ -58,10 +58,7 @@ import warnings
 from domain_utils import (
     mask_domains,
     unmask_domains,
-    SINGLE_TLDS,
     SINGLE_TLDS_CONSERVATIVE,
-    UPPER_ACCENTED,
-    LOWER_ACCENTED,
 )
 from sentence_splitter import SentenceSplitter, Sentence
 from language_support import is_tailored
@@ -148,207 +145,6 @@ def _collapse_terminal_run(run: str, keep_last: bool = False) -> str:
     return run[-1] if keep_last else run[0]
 
 
-def _normalize_mixed_terminal_punctuation(text: str) -> str:
-    """Normalize mixed terminal punctuation like '?.', '!.', '!?'.
-
-    Rules:
-    - Collapse mixed pairs like .? or ?.
-    - For exclamations/questions, collapse runs (e.g., '!!!' -> '!').
-    - Preserve ellipses: keep '…' as-is and keep '...' as '...'.
-      Only reduce sequences of four or more dots to '...'.
-      Reduce exactly two dots to one dot.
-    Safe to run multiple times.
-    """
-    out = text
-    # Mixed pairs
-    out = re.sub(r"\.\s*\?", "?", out)   # .? -> ?
-    out = re.sub(r"\?\s*\.", "?", out)    # ?. -> ?
-    out = re.sub(r"!\s*\.", "!", out)      # !. -> !
-    out = re.sub(r"!\s*\?", "!", out)      # !? -> !
-    out = re.sub(r"\?\s*!", "!", out)      # ?! -> !
-    # Preserve ellipses
-    out = re.sub(r"\.{4,}", "...", out)     # 4+ dots -> ...
-    out = re.sub(r"(?<!\.)\.\.(?!\.)", ".", out)  # exactly two dots -> one
-    # Collapse runs of question/exclamation
-    out = re.sub(r"([!?]){2,}", r"\1", out)
-    return out
-
-
-def _fix_location_appositive_punctuation(text: str, language: str) -> str:
-    """Fix incorrect periods in location appositives across languages.
-    
-    Handles two patterns:
-    1. Preposition-based: ", de Texas. Estados Unidos" -> ", de Texas, Estados Unidos"
-    2. Direct comma-separated: "Austin, Texas. Y allá" -> "Austin, Texas y allá"
-    
-    Args:
-        text: Text that may contain incorrect location appositive punctuation
-        language: Language code (es, en, fr, de)
-        
-    Returns:
-        Text with corrected location appositive punctuation
-        
-    Examples:
-        "I'm John, from Texas. United States." -> "I'm John, from Texas, United States."
-        "Soy Juan, de Texas. Estados Unidos." -> "Soy Juan, de Texas, Estados Unidos."
-        "Living in Austin, Texas. And working there." -> "Living in Austin, Texas and working there."
-    """
-    if not text or not language:
-        return text
-        
-    # Define location prepositions by language (same as in TXT writer)
-    location_prepositions = {
-        'es': r'de',
-        'en': r'from|in',
-        'fr': r'de|du|des',
-        'de': r'aus|von|in',
-        'pt': r'de|do|da|dos|das|em'
-    }
-    
-    lang_code = language.lower()
-    prepositions = location_prepositions.get(lang_code, r'de|from|aus|von|in|du|des')
-    
-    # Pattern 1: comma + preposition + location + period + location
-    # Convert the period to a comma for proper appositive punctuation
-    # But exclude cases that start new sentences with subjects like "Y yo soy", "And I'm", etc.
-    pattern1 = rf'(,\s*(?:{prepositions})\s+[A-Z{UPPER_ACCENTED}][\w{UPPER_ACCENTED}-]*)\.\s+([A-Z{UPPER_ACCENTED}][\w{UPPER_ACCENTED}-]*)'
-    
-    # Check if the following text starts a new sentence with a subject
-    def _safe_location_merge_preposition(match):
-        prefix = match.group(1)
-        following = match.group(2)
-        
-        # Don't merge if following text looks like start of new sentence with subject
-        # Common patterns: "Y yo", "And I", "Et je", "Und ich", etc.
-        new_sentence_patterns = [
-            r'^(Y|E|And|Et|Und)\s+(yo|eu|I|je|ich)',  # "Y yo", "E eu", "And I", "Et je", "Und ich"
-            r'^(Y|E|And|Et|Und)\s+\w+\s+(soy|sou|é|am|suis|bin)',  # "Y alguien soy", "E alguém é"
-        ]
-        
-        for pattern in new_sentence_patterns:
-            if re.match(pattern, following, re.IGNORECASE):
-                return match.group(0)  # Return unchanged - don't merge
-        
-        return f"{prefix}, {following}"
-    
-    result = re.sub(pattern1, _safe_location_merge_preposition, text, flags=re.IGNORECASE)
-    
-    # Pattern 2: Direct comma-separated locations (City, State/Country pattern)
-    # Handle cases like "Austin, Texas. Y" -> "Austin, Texas y" but avoid merging new sentences
-    def _safe_location_merge_direct(match):
-        location_part = match.group(1)
-        following_word = match.group(2)
-        
-        # Don't merge if following text starts a new sentence with subject
-        new_sentence_patterns = [
-            r'^(Y|E|And|Et|Und)\s+(yo|eu|I|je|ich)',  # "Y yo", "E eu", "And I", "Et je", "Und ich"
-            r'^(Y|E|And|Et|Und)\s+\w+\s+(soy|sou|é|am|suis|bin)',  # "Y alguien soy", "E alguém é"
-        ]
-        
-        # Check the full following context (might be more than one word)
-        rest_of_text = text[match.end():]
-        full_following = following_word + " " + rest_of_text.split('.')[0][:50]  # Check first 50 chars
-        
-        for pattern in new_sentence_patterns:
-            if re.match(pattern, full_following, re.IGNORECASE):
-                return match.group(0)  # Return unchanged - don't merge
-        
-        return f"{location_part} {following_word.lower()}"
-    
-    pattern2 = rf'(\b[A-Z{UPPER_ACCENTED}][\w{UPPER_ACCENTED}-]*,\s+[A-Z{UPPER_ACCENTED}][\w{UPPER_ACCENTED}-]*)\.\s+([A-Z{UPPER_ACCENTED}a-z{LOWER_ACCENTED}][\w{UPPER_ACCENTED}-]*)'
-    result = re.sub(pattern2, _safe_location_merge_direct, result, flags=re.IGNORECASE)
-    
-    return result
-
-
-def _normalize_comma_spacing(text: str) -> str:
-    """Normalize comma spacing in text.
-    
-    This function:
-    1. Removes spaces before commas
-    2. Deduplicates multiple commas
-    3. Adds space after all commas
-    
-    Trade-off: Thousands separators like "1,000" become "1, 000".
-    This is acceptable because:
-    - Number lists (episode numbers, dates) are more common in transcriptions
-    - "1, 000" is still understandable
-    - The alternative (trying to detect thousands) caused false positives
-    
-    Examples:
-        >>> _normalize_comma_spacing("episodio 147,151,156")
-        "episodio 147, 151, 156"
-        >>> _normalize_comma_spacing("hay 1,000 personas")
-        "hay 1, 000 personas"
-        >>> _normalize_comma_spacing("palabra ,otra")
-        "palabra, otra"
-        >>> _normalize_comma_spacing("test, ,doble")
-        "test, doble"
-    
-    Args:
-        text: Input text with potentially inconsistent comma spacing
-        
-    Returns:
-        Text with normalized comma spacing
-    """
-    if not text:
-        return text if text is not None else ""
-    
-    # 1) Remove spaces before commas everywhere
-    text = re.sub(r"\s+,", ",", text)
-    
-    # 2) Deduplicate accidental double commas (allowing optional spaces between)
-    # e.g., ", ," -> ", " or ",,," -> ", "
-    text = re.sub(r",\s*,+", ", ", text)
-    
-    # 3) Normalize space after commas: ensure exactly one space (or none if at end)
-    # First, normalize any existing spaces after commas
-    text = re.sub(r",\s+", ", ", text)
-    # Then add space where missing (when followed by non-whitespace)
-    text = re.sub(r",(?=\S)", ", ", text)
-    
-    return text
-
-
-# Final universal cleanup applied at the end of the pipeline
-def _finalize_text_common(text: str, language: str | None = None) -> str:
-    """Apply safe, language-agnostic cleanup at the very end.
-
-    - Normalize mixed terminal punctuation
-    - Normalize whitespace
-    - Ensure a space after sentence punctuation before capital letters
-
-    Args:
-        text: Text to finalize.
-        language: Language code, used only for domain-exclusion selection.
-    """
-    if not text:
-        return text
-    out = _normalize_mixed_terminal_punctuation(text)
-    out = re.sub(r"\s+", " ", out)
-    # Domain masking exclusions, resolved from the transcript's own language.
-    # Until v0.13.0 this call hardcoded 'es' for everything except 'pt', so en/fr/de
-    # inherited Spanish's .de/.es TLD suppression and could not recognise a German
-    # or Spanish national domain. The common-word guard is unaffected either way:
-    # _is_excluded_label() applies SPANISH_EXCLUSIONS for every language.
-    masked = mask_domains(out, use_exclusions=True, language=language)
-    # Ensure single space after sentence punctuation when followed by a letter (including lowercase accented)
-    # But NOT for person initials like "C.S." where the period is part of the initial
-    # Use negative lookbehind to avoid: periods in ellipses, periods after single capital letters (initials)
-    _letter = rf"A-Za-z{UPPER_ACCENTED}{LOWER_ACCENTED}"
-    masked = re.sub(rf"(?<!\.)(?<![A-Z])\.\s*([{_letter}])", r". \1", masked)
-    masked = re.sub(rf"\?\s*([{_letter}])", r"? \1", masked)
-    masked = re.sub(rf"!\s*([{_letter}])", r"! \1", masked)
-    # Capitalize after terminators when appropriate
-    masked = re.sub(rf"([.!?])\s+([a-z{LOWER_ACCENTED}])", lambda m: f"{m.group(1)} {m.group(2).upper()}", masked)
-    # Unmask domains using centralized function
-    out = unmask_domains(masked)
-    # Normalize comma spacing using centralized function
-    out = _normalize_comma_spacing(out)
-    return out.strip()
-
-
-# --- Cross-language helpers exposed for orchestration ---
 def _normalize_initials_and_acronyms(text: str) -> str:
     """Normalize person initials and organizational acronyms to avoid false sentence splits.
     
@@ -981,15 +777,10 @@ def _split_and_punctuate(text: str, language: str = 'en', whisper_segments: list
                 formatted_sentence_objects.append(Sentence(text=sentence, utterances=[], speaker=None))
 
         # Join sentences with proper spacing (no re-splitting!)
+        # Nothing may be formatted after this point: the TXT writer uses the
+        # Sentence objects, so it would only reach this string (#19, #22).
         result = ' '.join(formatted_sentences)
-        
-        # Apply cleanup and formatting (same for all paths now)
-        # Clean up double/mixed punctuation
-        result = _normalize_mixed_terminal_punctuation(result)
-        # Fix location appositive punctuation
-        result = _fix_location_appositive_punctuation(result, language)
-        # Final universal cleanup
-        result = _finalize_text_common(result, language)
+
         # ALWAYS return both the text AND the sentences list (v0.4.0+)
         # v0.6.0: Return Sentence objects instead of strings
         return result, formatted_sentence_objects

@@ -148,8 +148,7 @@ def test_mid_sentence_conjunctions_are_lowercased(language, sentence, expected):
 @pytest.mark.parametrize("language,sentence,must_keep", [
     # Regression (v0.13.0): en/fr/de used to fall back to the SPANISH word list,
     # so Spanish "U" (= "or" before o-) lowercased the English acronym in
-    # "the U.S. Capitol" -> "the u.S.", which then defeated the initials guard in
-    # _finalize_text_common() and produced "the u. S. Capitol".
+    # "the U.S. Capitol" and produced "the u. S. Capitol".
     ('en', "He calls the U.S. Capitol a fine building.", "U"),
     # Single letters are never lowercased: these are legitimate capitals.
     ('en', "Take Vitamin A daily.", "Vitamin A"),
