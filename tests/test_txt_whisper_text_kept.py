@@ -1,8 +1,9 @@
-"""The TXT output keeps what Whisper wrote at sentence starts and ends (#25, #27, #28)."""
+"""The TXT output keeps what Whisper wrote at sentence starts and ends (#19, #25, #27, #28)."""
 
 import pytest
 
 from conftest import transcript
+from punctuation_restorer import restore_punctuation
 
 pytestmark = pytest.mark.core
 
@@ -35,7 +36,7 @@ def test_plain_connector_still_merges(tmp_path):
     ('pt', 'Mas como primos ou…'),
 ])
 def test_final_ellipsis_gets_no_period(language, text, tmp_path):
-    """Was "or…." in the light-path languages; Spanish was fixed in v0.19.1 (#28)."""
+    """Was "or…." in en/fr/de/pt; Spanish was fixed in v0.19.1 (#28)."""
     assert transcript(text, language, tmp_path) == text
 
 
@@ -49,3 +50,16 @@ def test_final_ellipsis_gets_no_period(language, text, tmp_path):
 ])
 def test_word_after_leading_number(language, text, expected, tmp_path):
     assert transcript(text, language, tmp_path) == expected
+
+
+@pytest.mark.parametrize('language,text', [
+    ('en', 'Hello everyone, I came from New York City.'),   # was "Hello, everyone", "New, York"
+    ('fr', 'Bonjour à tous. Où est-il ?'),                  # was "Bonjour, à tous", "est-t-il"
+    ('de', 'Weißt du, ich glaube, das ist der erste Tag.'),  # was ", Ich glaube", "der Erste Tag"
+    ('pt', 'Olá a todos, eu moro em São Paulo.'),           # was "Olá, a todos", "São, Paulo"
+])
+def test_no_formatting_only_in_the_returned_string(language, text, tmp_path):
+    """The removed rules rewrote correct text, but only in restore_punctuation()[0] (#19)."""
+    returned, sentences = restore_punctuation(text, language)
+    assert returned == ' '.join(s.text for s in sentences) == text
+    assert transcript(text, language, tmp_path) == text

@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.20.0] - 2026-12-29
+
+Internal cleanup: transcripts don't change. English, French, German and Portuguese had rules for adding commas, hyphens and capitals that never reached the transcript. They are removed, because Whisper already writes this punctuation and the rules would have broken correct text ("New York City" -> "New, York City").
+
+### Removed
+- **The en/fr/de/pt formatting rules** (`punctuation_restorer.py`, #19): `_format_non_spanish_text()`, `_apply_french_hyphenation()`, `_apply_german_commas()`, `_capitalize_german_titles()`, `_capitalize_german_proper_nouns()`, `_capitalize_german_nouns_after_determiners()`, and what only they used: `_split_sentences_preserving_delims()`, `PUNCT_SPLIT_RE`, the per-language greeting and question-starter lists, and the `LanguageConfig.greetings` / `question_starters` fields. About 370 lines.
+
+### Developers
+- **Cause**: the rules ran on the string `restore_punctuation()` returns, but the TXT file is written from the `Sentence` objects, which were built from the unformatted sentences. Same pattern as the spaCy pass removed in 0.15.0. #19 lists en/fr/de; Portuguese was affected too.
+- **Why not connect them**: on correct sentences the rules produced "Hello, everyone", "It costs 3. 5 dollars.", "Bonjour, à tous", "Où est-t-il?", "der Erste Tag", "als, ob" and "em São, Paulo". These are hand-written sentences; there are no real en/fr/de/pt podcast dumps to measure an error rate on.
+- **`restore_punctuation()[0]`** is now the `Sentence` texts joined with spaces for every language except Spanish. It no longer capitalizes sentence starts; `_write_txt()` does that.
+- **Verified**: 131 transcripts rebuilt offline before and after (11 Spanish episodes with and without speakers, the en/es/fr fixture texts as written, with speakers, and unpunctuated, and 31 probe sentences in en/fr/de/pt/it/ja): byte-identical.
+- **Minor bump (0.20.0)**: internal removal with no change in transcripts, as in 0.15.0.
+
+### Tests
+- 31 tests asserted on formatting that only the returned string had. They now use the `transcript()` helper, except four that are removed: the en/fr/de number-list spacing tests and the Portuguese greeting comma, none of which was ever true of the transcript. The German splitting cases use input cased as Whisper writes it, and the "D. C." / "U. S." cases expect the transcript's "D.C." / "U.S.".
+- `test_txt_whisper_text_kept.py`: four new cases (en/fr/de/pt) check that correct text comes through unchanged and that the returned string matches the `Sentence` texts. All four fail on 0.19.2.
+- Suite: **801 passed / 37 xfailed**, same totals as 0.19.2 (four removed, four added).
+
 ## [0.19.2] - 2026-12-28
 
 Fixes three places where the transcript changed what Whisper wrote. A question starting with "¿Y" or "¿O" no longer runs into the sentence before it: "Interesante. ¿Y por cuántos años…?" used to come out as "Interesante y por cuántos años…?".

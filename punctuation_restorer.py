@@ -25,11 +25,10 @@ SOFTWARE.
 
 """
 Punctuation restoration module for multilingual text processing.
-Supports English, Spanish, French, German and Portuguese with rule-based formatting;
-other languages keep Whisper's punctuation.
+Spanish gets rule-based formatting; every other language keeps Whisper's punctuation.
 
 NOTE: Sentence splitting logic has been consolidated into sentence_splitter.py (v0.4.0).
-This module now focuses on punctuation restoration and language-specific formatting.
+This module now focuses on terminal punctuation and Spanish formatting.
 """
 
 # Per-language tuning guide (constants and thresholds)
@@ -38,7 +37,7 @@ This module now focuses on punctuation restoration and language-specific formatt
 #
 # - Thresholds (splitting):
 #   * Function: _get_language_thresholds(language)
-#   * Wrapper: LanguageConfig (get_language_config)
+#   * Wrapper: LanguageConfig (_get_language_config)
 #   * Used by: SentenceSplitter._should_end_sentence_here
 #   * Keys (es):
 #       - min_total_words_no_split
@@ -49,24 +48,7 @@ This module now focuses on punctuation restoration and language-specific formatt
 #       - semantic_whisper_lookahead
 #       - semantic_lookback_min_words
 #
-# - Spanish keyword/constants:
-#   * ES_QUESTION_WORDS_CORE, ES_QUESTION_STARTERS_EXTRA
-#   * ES_GREETINGS
-#   * Spanish helpers live in functions prefixed with _es_ (e.g., _es_greeting_and_leadin_commas)
-#
-# - French/German keyword/constants:
-#   * FR_GREETINGS, DE_GREETINGS
-#   * FR_QUESTION_STARTERS, DE_QUESTION_STARTERS
-#
-# - English question starters:
-#   * EN_QUESTION_STARTERS
-#
-# - Shared utilities:
-#   * split_sentences_preserving_delims(): consistent splitting
-#   * normalize_mixed_terminal_punctuation(): final punctuation cleanup
-#
-# After changes, run the test suite (tests/run_all_tests.py). All constants are
-# centralized here to keep tuning safe and maintainable across languages.
+# After changes, run the test suite (pytest).
 
 import re
 import logging
@@ -78,7 +60,6 @@ from domain_utils import (
     unmask_domains,
     SINGLE_TLDS,
     SINGLE_TLDS_CONSERVATIVE,
-    SINGLE_MASK,
     UPPER_ACCENTED,
     LOWER_ACCENTED,
 )
@@ -99,44 +80,6 @@ __all__ = [
 """
 Lightweight utilities and caches
 """
-
-# Precompiled, shared regexes
-PUNCT_SPLIT_RE = re.compile(r'([.!?]+)')
-
-# Spanish keywords for questions and greetings (centralized)
-ES_QUESTION_WORDS_CORE = ['qué', 'dónde', 'cuándo', 'cómo', 'quién', 'cuál', 'por qué']
-ES_QUESTION_STARTERS_EXTRA = ['recuerdas', 'sabes', 'puedes', 'puede', 'podrías', 'podría',
-                              'quieres', 'quiere', 'quieren', 'necesitas', 'necesita', 'hay',
-                              'estás', 'están', 'es', 'son', 'vas', 'va', 'tienes', 'tiene']
-ES_GREETINGS = ['hola', 'buenos días', 'buenas tardes', 'buenas noches']
-
-# French/German greeting starters (for consistency and future tuning)
-FR_GREETINGS = ['bonjour']
-DE_GREETINGS = ['hallo']
-
-# French/German question starters (heuristic, used in light formatter)
-FR_QUESTION_STARTERS = ['comment', 'où', 'quand', 'pourquoi', 'qui', 'quel', 'quelle', 'quels', 'quelles', 'est-ce que']
-DE_QUESTION_STARTERS = [
-    # wh- and copula
-    'wie', 'wo', 'wann', 'warum', 'wer', 'welche', 'welches', 'welcher', 'ist', 'sind', 'seid',
-    # modal/auxiliary starts
-    'kann', 'kannst', 'können', 'könnt', 'möchte', 'möchtest', 'möchten', 'will', 'willst', 'wollen',
-    'soll', 'sollst', 'sollen', 'sollt', 'darf', 'darfst', 'dürfen', 'dürft',
-    'hast', 'hat', 'habe', 'haben', 'hatten', 'hatte', 'war', 'waren',
-    'wird', 'werden', 'gibt es'
-]
-
-# English question starters (for completeness in light formatter)
-EN_QUESTION_STARTERS = ['what', 'where', 'when', 'why', 'how', 'who', 'which', 'do', 'does', 'did', 'is', 'are', 'can', 'could', 'would', 'will', 'am']
-
-# Portuguese keywords. Cover both Brazilian and European Portuguese (Whisper reports a single 'pt').
-PT_QUESTION_WORDS_CORE = ['que', 'o que', 'quê', 'onde', 'quando', 'como', 'quem',
-                          'qual', 'quais', 'por que', 'porquê', 'porque']
-PT_QUESTION_STARTERS_EXTRA = ['pode', 'podes', 'podem', 'sabe', 'sabes', 'quer', 'queres',
-                              'tem', 'tens', 'têm', 'há', 'está', 'estão', 'é', 'são',
-                              'vai', 'vais', 'consegue', 'consegues', 'lembra', 'lembras',
-                              'precisa', 'precisas', 'gostaria', 'poderia', 'poderias']
-PT_GREETINGS = ['olá', 'oi', 'bom dia', 'boa tarde', 'boa noite']
 
 # Language thresholds (centralized for tuning)
 
@@ -183,52 +126,10 @@ def _get_language_thresholds(language: str) -> dict:
 @dataclass
 class LanguageConfig:
     thresholds: dict
-    greetings: list
-    question_starters: list
 
 
 def _get_language_config(language: str) -> LanguageConfig:
-    if language == 'es':
-        return LanguageConfig(
-            thresholds=_get_language_thresholds(language),
-            greetings=ES_GREETINGS,
-            question_starters=ES_QUESTION_WORDS_CORE + ES_QUESTION_STARTERS_EXTRA,
-        )
-    if language == 'fr':
-        return LanguageConfig(
-            thresholds=_get_language_thresholds(language),
-            greetings=FR_GREETINGS,
-            question_starters=FR_QUESTION_STARTERS,
-        )
-    if language == 'de':
-        return LanguageConfig(
-            thresholds=_get_language_thresholds(language),
-            greetings=DE_GREETINGS,
-            question_starters=DE_QUESTION_STARTERS,
-        )
-    if language == 'en':
-        return LanguageConfig(
-            thresholds=_get_language_thresholds(language),
-            greetings=['hello'],
-            question_starters=EN_QUESTION_STARTERS,
-        )
-    if language == 'pt':
-        return LanguageConfig(
-            thresholds=_get_language_thresholds(language),
-            greetings=PT_GREETINGS,
-            question_starters=PT_QUESTION_WORDS_CORE + PT_QUESTION_STARTERS_EXTRA,
-        )
-    return LanguageConfig(
-        thresholds=_get_language_thresholds(language),
-        greetings=[],
-        question_starters=[],
-    )
-
-def _split_sentences_preserving_delims(text: str) -> list:
-    """Split text into [chunk, delimiter, chunk, delimiter, ...] using common punctuation.
-    Returns a list where even indices are text chunks and odd indices are delimiters.
-    """
-    return PUNCT_SPLIT_RE.split(text)
+    return LanguageConfig(thresholds=_get_language_thresholds(language))
 
 
 def _collapse_terminal_run(run: str, keep_last: bool = False) -> str:
@@ -945,7 +846,7 @@ def restore_punctuation(text: str, language: str = 'en', whisper_segments: list[
 def _split_and_punctuate(text: str, language: str = 'en', whisper_segments: list[dict] | None = None, speaker_segments: list[dict] | None = None) -> tuple[str, list[Sentence] | None]:
     """
     Split text into sentences with SentenceSplitter, then give each one terminal
-    punctuation and the language's formatting.
+    punctuation and, for Spanish, its formatting.
 
     A sentence keeps the terminal mark Whisper gave it; one without a mark gets
     _should_add_terminal_punctuation()'s rules. No question or exclamation
@@ -1092,43 +993,17 @@ def _split_and_punctuate(text: str, language: str = 'en', whisper_segments: list
         # ALWAYS return both the text AND the sentences list (v0.4.0+)
         # v0.6.0: Return Sentence objects instead of strings
         return result, formatted_sentence_objects
-    elif not is_tailored(language):
-        # Generic language: keep the splitter's sentences as Whisper wrote them.
-        # _should_add_terminal_punctuation() above already reduced to "add '.' only if
-        # no terminal of any script is present" for these languages. No greeting
-        # commas or location-appositive commas: each is a per-language rule, and
-        # English stand-ins corrupt the text.
-        result = ' '.join(s.strip() for s in punctuated_sentences if s.strip())
-    else:
-        # Apply light, language-aware formatting for non-Spanish languages
-        # Format each sentence individually
-        formatted_sentences = []
-        for s in punctuated_sentences:
-            # Extract text if s is a Sentence object (should already be string, but be defensive)
-            if isinstance(s, Sentence):
-                sentence_text = s.text
-            else:
-                sentence_text = s
-            sentence = (sentence_text or '').strip()
-            if not sentence:
-                continue
-            
-            sentence = _format_non_spanish_text(sentence, language)
-            formatted_sentences.append(sentence)
-        
-        result = ' '.join(formatted_sentences)
 
-        # Fix location appositive punctuation across languages
-        result = _fix_location_appositive_punctuation(result, language)
+    # Every other language keeps Whisper's text; _should_add_terminal_punctuation()
+    # above already supplied a missing terminal mark. The en/fr/de/pt greeting-comma,
+    # hyphenation and capitalization rules were removed in v0.20.0 (#19).
+    result = ' '.join(s.strip() for s in punctuated_sentences if s.strip())
 
-        # Final universal cleanup
-        result = _finalize_text_common(result, language)
-    
     # Return tuple: (processed_text, sentences_list)
     # v0.4.0+: ALWAYS return sentences_list (never None)
     # v0.6.0: Return Sentence objects instead of strings
-    # Only non-Spanish (light or generic path) reaches here; the Spanish branch
-    # returned its own formatted_sentence_objects above.
+    # Only non-Spanish reaches here; the Spanish branch returned its own
+    # formatted_sentence_objects above.
     final_sentence_objects = []
     for idx, sent_text in enumerate(punctuated_sentences):
         if idx < len(sentence_objects) and sentence_objects[idx] is not None:
@@ -1362,247 +1237,3 @@ def _should_add_terminal_punctuation(text: str, language: str, context: str | No
     # Strip trailing commas/semicolons before adding period
     text = text.rstrip(',;: ')
     return text + '.'
-
-
-def _format_non_spanish_text(text: str, language: str) -> str:
-    """Basic capitalization and comma heuristics for non-Spanish languages.
-
-    - Capitalize first letter of each sentence
-    - Ensure closing punctuation at end
-    - Insert a comma in greeting questions like "Hello how are you" -> "Hello, how are you?"
-    - Add common location comma: "from London England" -> "from London, England" (en/de/fr heuristics)
-    """
-    if not text.strip():
-        return text
-
-    # English: normalize dotted acronyms like "U. S.", "D. C." → "US", "DC" to avoid false sentence splits
-    if language == 'en':
-        def _collapse_acronyms(s: str) -> str:
-            # Three-letter sequences: U. S. A. -> USA (allow space or end after final period)
-            s = re.sub(r"\b([A-Z])\.\s*([A-Z])\.\s*([A-Z])\.(?=\s|$)", lambda m: ''.join(m.groups()), s)
-            # Two-letter sequences: U. S. -> US, D. C. -> DC
-            s = re.sub(r"\b([A-Z])\.\s*([A-Z])\.(?=\s|$)", lambda m: ''.join(m.groups()), s)
-            # Common compact forms with no spaces: U.S. -> US, D.C. -> DC
-            s = re.sub(r"\b([A-Z])\.([A-Z])\.(?=\s|$)", r"\1\2", s)
-            return s
-        text = _collapse_acronyms(text)
-
-    # Portuguese: protect domains before the punctuation split below.
-    #
-    # This light path splits on raw '.' without masking, so "exemplo.com" becomes
-    # "exemplo. Com". en/fr/de get away with it because the TXT writer's
-    # fix_spaced_domains() rejoins "exemplo. com" afterwards -- but Portuguese
-    # deliberately suppresses the ".com" rejoin (the word "com" means "with", so
-    # rejoining would corrupt ordinary prose like "acabou. Com ele"). Masking here
-    # means the domain is never broken in the first place, so pt keeps real
-    # domains intact without relying on that round-trip.
-    #
-    # Scoped to 'pt' on purpose: masking would also fix en/fr/de, but that is a
-    # behavior change for them and belongs in its own commit.
-    pt_masked = language == 'pt'
-    if pt_masked:
-        text = mask_domains(text, use_exclusions=True, language='pt')
-
-    # Split keeping punctuation
-    parts = _split_sentences_preserving_delims(text)
-    sentences = []
-    for i in range(0, len(parts), 2):
-        if i >= len(parts):
-            break
-        s = parts[i].strip()
-        p = parts[i + 1] if i + 1 < len(parts) else ''
-        if not s:
-            continue
-
-        # Greeting comma for common patterns, via LanguageConfig
-        lower = s.lower()
-        cfg_local = _get_language_config(language)
-        if cfg_local.greetings:
-            if any(lower.startswith(g + ' ') for g in cfg_local.greetings):
-                # Insert comma after the greeting token (first word)
-                s = re.sub(r'^(\w+)\s+', r"\1, ", s)
-
-        # French clitic hyphenation for inversion/question forms
-        if language == 'fr':
-            s = _apply_french_hyphenation(s)
-
-        # German-specific enhancements
-        if language == 'de':
-            # Capitalize "Ich" when preceded by punctuation internally
-            s = re.sub(r'([,;:])\s*ich\b', r'\1 Ich', s)
-            # Capitalize Herr/Frau + Name
-            s = _capitalize_german_titles(s)
-            # High-confidence proper nouns (cities/countries)
-            s = _capitalize_german_proper_nouns(s)
-            # Insert commas before common subordinating conjunctions if preceded by ≥3 words
-            s = _apply_german_commas(s)
-            # Capitalize nouns after determiners (high-confidence heuristic)
-            s = _capitalize_german_nouns_after_determiners(s)
-            # Capitalize Deutsch in the common phrase "Deutsch gelernt"
-            s = re.sub(r'\bdeutsch\b(?=\s+gelernt\b)', 'Deutsch', s, flags=re.IGNORECASE)
-
-        # Capitalize first alpha, unless the sentence opens with a (masked) domain
-        # such as "exemplo__DOT__com" -- "Exemplo.com" is wrong. Mirrors the guard
-        # the Spanish path applies before its own sentence capitalization.
-        if s and s[0].isalpha():
-            first_token = s.split(' ', 1)[0]
-            if SINGLE_MASK not in first_token:
-                s = s[0].upper() + s[1:]
-
-        # Light location comma heuristic (English/French/German)
-        s = re.sub(r'\bfrom\s+([A-Z][a-zA-Zäöüßéèàç]+)\s+([A-Z][a-zA-Zäöüßéèàç]+)\b', r'from \1, \2', s)
-        s = re.sub(r'\bde\s+([A-Z][\wäöüßéèàç]+)\s+([A-Z][\wäöüßéèàç]+)\b', r'de \1, \2', s)
-        s = re.sub(r'\baus\s+([A-Z][\wäöüßéèàç]+)\s+([A-Z][\wäöüßéèàç]+)\b', r'aus \1, \2', s)
-        # Portuguese uses de/do/da/dos/das + location ("de Lisboa, Portugal").
-        # Bare "de" is already handled above; add the article contractions.
-        if language == 'pt':
-            s = re.sub(
-                rf'\b(do|da|dos|das|em)\s+([A-Z][\w{UPPER_ACCENTED}{LOWER_ACCENTED}]+)'
-                rf'\s+([A-Z][\w{UPPER_ACCENTED}{LOWER_ACCENTED}]+)\b',
-                r'\1 \2, \3', s)
-
-        # Ensure punctuation
-        if not p:
-            # Use question mark if starts with typical question words
-            starts_question = False
-            starters = _get_language_config(language).question_starters
-            lower_s = s.lower()
-            for w in starters:
-                if lower_s.startswith(w + ' '):
-                    starts_question = True
-                    break
-            p = '?' if starts_question else '.'
-
-        sentences.append(s + p)
-
-    # Cleanup spacing
-    out = ' '.join(sentences)
-    out = re.sub(r'\s+([,!.?])', r'\1', out)
-    # Ensure a space after commas only when not followed by a digit (to preserve thousands groups)
-    out = re.sub(r',(?=\S)(?!\d)', ', ', out)
-    out = re.sub(r'\s+', ' ', out).strip()
-    if pt_masked:
-        out = unmask_domains(out)
-    return out
-
-
-def _apply_french_hyphenation(sentence: str) -> str:
-    """Apply common French hyphenation rules for clitic inversion in questions.
-
-    Examples:
-    - "Comment allez vous" -> "Comment allez-vous"
-    - "Pouvez vous m'aider" -> "Pouvez-vous m'aider"
-    - "Sommes nous prêts" -> "Sommes-nous prêts"
-    - "Y a il" -> "Y a-t-il"
-    - "Va il" -> "Va-t-il"
-    - "est ce que" -> "est-ce que"
-    - "qu est ce que" -> "qu'est-ce que"
-    """
-    s = sentence
-    # Normalize multiple spaces
-    s = re.sub(r"\s+", " ", s)
-
-    # est-ce que
-    s = re.sub(r"\b([Ee])st\s*ce\s*que\b", r"\1st-ce que", s)
-    # qu'est-ce que variants
-    s = re.sub(r"\b([Qq])u[' ]?\s*est\s*ce\s*que\b", lambda m: ("Qu" if m.group(1).isupper() else "qu") + "'est-ce que", s)
-
-    # General verb-pronoun inversion hyphenation
-    pron = r"(vous|tu|il|elle|on|ils|elles|je|nous)"
-    verbs = (
-        r"êtes|sommes|sont|suis|est|allons|allez|vont|va|ai|as|avons|avez|ont|"
-        r"peux|peut|pouvez|pouvons|peuvent|pourriez|voudriez|voulez|voulais|"
-        r"savez|sais|savons|saurez|pensez|pense|faut|faites|fais|faisons|"
-        r"souvenez|parlez|parlons|parlez|voulez|êtes"
-    )
-    s = re.sub(rf"\b({verbs})\s+{pron}\b", r"\1-\2", s, flags=re.IGNORECASE)
-
-    # Euphonic -t- insertion between vowel-ending verb and il/elle/on
-    s = re.sub(r"\b(va|vont|a|ont|fera|feront|ira|iront|est)-(il|elle|on)\b", r"\1-t-\2", s, flags=re.IGNORECASE)
-
-    # "y a-t-il" pattern
-    s = re.sub(r"\b([Yy])\s*a\s*-?\s*(il|elle|on)\b", lambda m: ("Y" if m.group(1).isupper() else "y") + " a-t-" + m.group(2), s)
-
-    # Clean any doubled hyphens
-    s = re.sub(r"-{2,}", "-", s)
-    return s
-
-
-def _apply_german_commas(sentence: str) -> str:
-    """Insert a comma before common subordinating conjunctions when reasonably safe.
-
-    Heuristic: add comma before dass|weil|ob|wenn when there are at least 3 words before
-    the conjunction in the sentence and no comma directly precedes it.
-    """
-    targets = {"dass", "weil", "ob", "wenn"}
-    tokens = sentence.split()
-    if len(tokens) < 5:
-        return sentence
-    result_tokens = []
-    for i, tok in enumerate(tokens):
-        lower_tok = tok.lower()
-        if lower_tok in targets and i >= 3:
-            # If previous token already ends with a comma, don't add another
-            if result_tokens and not result_tokens[-1].endswith(','):
-                # Insert comma before the conjunction
-                result_tokens[-1] = result_tokens[-1] + ','
-        result_tokens.append(tok)
-    return ' '.join(result_tokens)
-
-
-def _capitalize_german_titles(sentence: str) -> str:
-    """Capitalize names after Herr/Frau titles."""
-    def repl(m):
-        title = m.group(1)
-        name = m.group(2)
-        return f"{title} {name[:1].upper()}{name[1:].lower()}"
-    return re.sub(r"\b(Herr|Frau)\s+([a-zäöüß][a-zäöüß\-]*)\b", repl, sentence)
-
-
-def _capitalize_german_proper_nouns(sentence: str) -> str:
-    """Capitalize a small whitelist of high-confidence proper nouns (cities/countries)."""
-    proper_map = {
-        # Countries
-        'deutschland': 'Deutschland', 'österreich': 'Österreich', 'schweiz': 'Schweiz',
-        # Major cities
-        'berlin': 'Berlin', 'münchen': 'München', 'hamburg': 'Hamburg', 'köln': 'Köln', 'frankfurt': 'Frankfurt',
-        'stuttgart': 'Stuttgart', 'hannover': 'Hannover', 'bremen': 'Bremen', 'leipzig': 'Leipzig', 'dresden': 'Dresden',
-        'zürich': 'Zürich', 'bern': 'Bern', 'basel': 'Basel', 'wien': 'Wien', 'salzburg': 'Salzburg'
-    }
-    def replace_word(m: re.Match) -> str:
-        w: str = m.group(0)
-        lw = w.lower()
-        return proper_map.get(lw, w)
-    # Replace whole-word occurrences only
-    pattern = r"\b(" + '|'.join(map(re.escape, proper_map.keys())) + r")\b"
-    return re.sub(pattern, replace_word, sentence, flags=re.IGNORECASE)
-
-
-def _capitalize_german_nouns_after_determiners(sentence: str) -> str:
-    """Capitalize likely nouns following German determiners/possessives.
-
-    This is a conservative heuristic: only capitalize the immediate next token
-    if it is lowercase, length ≥ 4, and not already capitalized.
-    """
-    det_pattern = (
-        r"der|die|das|den|dem|des|"
-        r"ein|eine|einer|eines|einem|einen|"
-        r"dies(?:er|e|es|em|en)?|jen(?:er|e|es|em|en)?|"
-        r"welch(?:er|e|es|em|en)?|jed(?:er|e|es|em|en)?|manch(?:er|e|es|em|en)?|solch(?:er|e|es|em|en)?|"
-        r"kein(?:er|e|es|em|en)?|"
-        r"mein(?:e|em|en|es)?|dein(?:e|em|en|es)?|sein(?:e|em|en|es)?|"
-        r"ihr(?:e|em|en|es)?|unser(?:e|em|en|es)?|euer(?:e|em|en|es)?|Ihr(?:e|em|en|es)?"
-    )
-    regex = re.compile(rf"\b((?:{det_pattern})\s+)([a-zäöüß][a-zäöüß\-]{{3,}})\b")
-
-    def repl(m: re.Match) -> str:
-        prefix = m.group(1)
-        word = m.group(2)
-        # Avoid capitalizing if token looks like an adjective with common endings and followed by another lowercase token (likely noun)
-        # Keep it simple: still capitalize; heuristics beyond this tend to degrade.
-        cap = word[:1].upper() + word[1:].lower()
-        return prefix + cap
-
-    return regex.sub(repl, sentence)
-
-# (Module has no __main__ block; import-only.)

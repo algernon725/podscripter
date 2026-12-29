@@ -239,7 +239,7 @@ Hoy vamos a hablar de algunos consejos de viaje.
 
 PodScripter accepts any language Whisper supports, either auto-detected or set with `--language`. Each language is processed in one of two modes:
 
-- **Tailored** — language-specific punctuation and sentence-splitting rules, with tests:
+- **Tailored** — language-specific sentence-splitting rules (plus punctuation rules for Spanish), with tests:
 
   | Language | Code | Language | Code |
   |----------|------|----------|------|

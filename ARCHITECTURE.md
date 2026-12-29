@@ -146,11 +146,11 @@ flowchart TD
   - Debug support via `--dump-merge-metadata` flag
 
 - **Punctuation and formatting** (`punctuation_restorer.py`)
-  - `restore_punctuation(...)` → Uses `SentenceSplitter` for boundary decisions (v0.4.0+). This is the only entry point; it delegates to `_split_and_punctuate()`, which forks into a Spanish branch and a light `_format_non_spanish_text()` branch for en/fr/pt/de.
+  - `restore_punctuation(...)` → Uses `SentenceSplitter` for boundary decisions (v0.4.0+). This is the only entry point; it delegates to `_split_and_punctuate()`, which formats Spanish and otherwise only adds a missing terminal mark (the en/fr/de/pt formatting rules were removed in v0.20.0, #19).
   - **Centralized punctuation system**: `_should_add_terminal_punctuation()` with context-aware processing
   - **Context types**: `STANDALONE_SEGMENT`, `SENTENCE_END`, `FRAGMENT`, `TRAILING`, `SPANISH_SPECIFIC`
   - Curated regex rules; a sentence keeps Whisper's terminal mark, one without a mark gets `.` (no question/exclamation guessing since v0.18.0, #34)
-  - Language-specific formatting (ES/EN/FR/PT/DE)
+  - Language-specific formatting (Spanish only)
   - Comma spacing normalization is centralized in `_normalize_comma_spacing(text)` and must not be duplicated inline at call sites. This helper removes spaces before commas, deduplicates multiple commas, and ensures a single space after commas. Trade-off: thousands separators like `1,000` will appear as `1, 000` to guarantee correct spacing for common number lists.
   - Comprehensive domain protection: preserves single TLDs (`github.io`, `harvard.edu`) and compound TLDs (`bbc.co.uk`, `amazon.com.br`) across all processing stages
   - Domain assembly logic: uses a general multi-pass merge loop to recover split domains across sentence boundaries and intermediate transformations
@@ -257,7 +257,7 @@ flowchart TD
 ## Known limitations
 
 - Only the languages in `language_support.TAILORED_LANGUAGES` (EN/ES/FR/PT, plus DE, experimental since v0.8.7) get language-specific processing. Every other Whisper language runs in generic mode (v0.14.0): the output is Whisper's own text in sentences and paragraphs, with no question detection, domain rejoining, grammatical split guards or capitalization. `language_support.is_tailored()` is the single predicate, backed by a static list since v0.15.0.
-- Portuguese uses the light formatting path shared with EN/FR/DE, so it inherits that path's limitations: the location-comma heuristic needs capitalized place names and nothing capitalizes lowercase input (so "de lisboa portugal" gets no comma, exactly as EN "from london england" does), and question detection matches on the first token only (so "a que horas …" is missed). Portuguese does NOT get the Spanish inverted `¿`/`¡` handling, which is correct — Portuguese has no opening marks.
+- EN/FR/DE/PT keep Whisper's commas, hyphens and capitals; only sentence starts are capitalized and missing terminal marks added. Language-specific processing for them means the splitting guards, domain handling and mid-sentence lowercasing. Portuguese does NOT get the Spanish inverted `¿`/`¡` handling, which is correct — Portuguese has no opening marks.
 - No proper-noun capitalization: names and places keep Whisper's casing. spaCy capitalization was removed in v0.15.0; its output had not reached the transcript since v0.4.0.
 - Perfect punctuation restoration is not guaranteed; favors robust heuristics
 - Thousands separators include a space after commas (e.g., `1, 000`) due to centralized comma spacing. This trade-off was chosen to reliably fix number-list spacing in transcripts.
@@ -428,7 +428,7 @@ Debugging:
 - **Problem**: Sentence splitting was happening in three separate places, causing speaker-aware boundaries to be overridden
 - **Solution**: When speaker segments are used:
   1. `restore_punctuation()` returns tuple `(text, sentences_list)` with pre-split sentences
-  2. Spanish post-processing bypasses `_split_sentences_preserving_delims()` and returns pre-split list
+  2. Spanish post-processing returns the pre-split list without re-splitting
   3. `podscripter.py` uses pre-split sentences, skipping `assemble_sentences_from_processed()`
   4. `_write_txt()` accepts `skip_resplit=True` to write sentences without final splitting
 - **Result**: Speaker-aware sentence boundaries are preserved through entire pipeline to file output
@@ -438,7 +438,7 @@ Debugging:
 - `podscripter.py`: orchestration, chunking, ASR, output
 - `sentence_splitter.py`: unified sentence splitting with punctuation provenance tracking (v0.4.0+)
 - `sentence_formatter.py`: unified post-processing merge operations with speaker-aware decisions (v0.5.0+)
-- `punctuation_restorer.py`: punctuation restoration, language formatting, capitalization
+- `punctuation_restorer.py`: terminal punctuation, Spanish formatting, splitting thresholds
 - `domain_utils.py`: centralized domain detection, masking, and Spanish false domain prevention
 - `language_support.py`: which languages are tailored vs generic (`is_tailored()`, a static list); Whisper language-code validation
 - `speaker_diarization.py`: speaker change detection and boundary extraction (optional feature)

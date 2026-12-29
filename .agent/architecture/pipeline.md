@@ -18,7 +18,7 @@ Audio Input
 ```
 
 Core files:
-- `punctuation_restorer.py` — punctuation, language-specific formatting, capitalization, comma insertion, hyphenation, sentence-assembly utilities.
+- `punctuation_restorer.py` — terminal punctuation, Spanish formatting, splitting thresholds, sentence-assembly utilities.
 - `podscripter.py` — orchestration only (I/O, model selection, mode, calling helpers, output writing).
 - `sentence_splitter.py` — all sentence-boundary decisions (`SentenceSplitter`).
 - `sentence_formatter.py` — all post-processing merges (`SentenceFormatter`).
@@ -121,14 +121,11 @@ Architectural separation: `SentenceSplitter` = boundaries; `SentenceFormatter` =
 
 ### Formatting internals (centralized constants and helpers)
 
-- Centralized thresholds/configs: `LanguageConfig` via `_get_language_config(language)` and `_get_language_thresholds(language)` (a base dict plus per-language overrides; `es` and `pt` share the Romance split profile) control the splitting thresholds (`min_total_words_no_split`, `min_chunk_before_split`, `min_chunk_inside_question`, `min_chunk_capital_break`, `min_chunk_semantic_break`, `semantic_whisper_lookahead`, `semantic_lookback_min_words`). Also provides per-language greetings and question-starter lists for en/fr/de/es/pt.
-- Per-language constants in `punctuation_restorer.py`:
-  - Spanish: `ES_QUESTION_WORDS_CORE`, `ES_QUESTION_STARTERS_EXTRA`, `ES_GREETINGS`.
-  - French/German: `FR_GREETINGS`, `DE_GREETINGS`, `FR_QUESTION_STARTERS`, `DE_QUESTION_STARTERS`.
-  - English: `EN_QUESTION_STARTERS`.
+- Centralized thresholds/configs: `LanguageConfig` via `_get_language_config(language)` and `_get_language_thresholds(language)` (a base dict plus per-language overrides; `es` and `pt` share the Romance split profile) control the splitting thresholds (`min_total_words_no_split`, `min_chunk_before_split`, `min_chunk_inside_question`, `min_chunk_capital_break`, `min_chunk_semantic_break`, `semantic_whisper_lookahead`, `semantic_lookback_min_words`).
 - Spanish formatting is inline in the `if language == 'es':` branch of `_split_and_punctuate()`: per-sentence capitalization (domain-guarded), terminal punctuation via `_should_add_terminal_punctuation(..., SPANISH_SPECIFIC)`, opening-`¿` insertion, then `_fix_location_appositive_punctuation()` and `_finalize_text_common()`. The standalone `_es_*` helpers and `_spanish_cleanup_postprocess()` were deleted in v0.12.1 — they had been unreachable since v0.6.0.
-- Shared utilities: `_split_sentences_preserving_delims(text)`, `_normalize_mixed_terminal_punctuation(text)` (removes `!.`, `?.`, `!?`, compresses repeats), `_finalize_text_common(text)`, `assemble_sentences_from_processed(processed, language)`.
-- Public API hygiene: public functions are type-annotated (`restore_punctuation`, `split_and_punctuate`, `format_non_spanish_text`). `punctuation_restorer.py` is import-only (no `__main__`). Legacy `format_spanish_text` was removed.
+- Every other language keeps Whisper's text, plus a terminal mark where one is missing. The en/fr/de/pt comma, hyphenation and capitalization rules were removed in v0.20.0 (#19): they never reached the transcript and broke correct text.
+- Shared utilities: `_normalize_mixed_terminal_punctuation(text)` (removes `!.`, `?.`, `!?`, compresses repeats), `_finalize_text_common(text)`, `assemble_sentences_from_processed(processed, language)`.
+- Public API hygiene: public functions are type-annotated. `punctuation_restorer.py` is import-only (no `__main__`). Legacy `format_spanish_text` was removed.
 - No proper-noun capitalization pass: names and places keep Whisper's casing. The spaCy pass was removed in v0.15.0; since v0.4.0 its output had only reached `restore_punctuation()`'s returned string, which the TXT writer does not use.
 - Tuning guidance: prefer editing constants/thresholds over changing logic; avoid one-off hacks; after any change run `pytest` inside Docker with model caches mounted.
 

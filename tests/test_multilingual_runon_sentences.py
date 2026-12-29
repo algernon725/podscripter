@@ -5,7 +5,7 @@ Test multilingual run-on sentence fixes across all supported languages
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import restore_punctuation, transcript
 
 pytestmark = pytest.mark.multilingual
 
@@ -20,9 +20,9 @@ pytestmark = pytest.mark.multilingual
 # implicit questions (CLOSED)".
 
 
-def test_german_capitalization():
+def test_german_capitalization(tmp_path):
     """Test that German output starts with a capital letter."""
-    result = restore_punctuation("hallo wie geht es dir heute", 'de')
+    result = transcript("hallo wie geht es dir heute", 'de', tmp_path)
     assert result[0].isupper(), f"Expected capitalized first letter in German output: {result!r}"
 
 
@@ -34,9 +34,9 @@ def test_portuguese_no_inverted_marks_and_question_detected():
     assert result.strip()[-1] in '.!?', f"Missing terminal punctuation: {result!r}"
 
 
-def test_portuguese_capitalization():
+def test_portuguese_capitalization(tmp_path):
     """Portuguese sentences should be capitalized, including accented initials."""
-    result = restore_punctuation("ótimo dia hoje. água fresca é boa", 'pt')
+    result = transcript("ótimo dia hoje. água fresca é boa", 'pt', tmp_path)
     assert result.startswith('Ó') or result.startswith('ó'.upper()), \
         f"Expected capitalized accented initial: {result!r}"
     assert 'Água' in result or 'água' in result, f"Unexpected output: {result!r}"
