@@ -11,7 +11,7 @@ instead of being split into "uno. de" (number followed by preposition).
 
 import pytest
 from podscripter import _assemble_sentences
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -36,17 +36,19 @@ def test_real_domains_preserved():
         )
 
 
-def test_punctuation_restoration_false_domains():
-    """Test punctuation restoration doesn't create false domains."""
+def test_false_domains_are_split(tmp_path):
+    """Spanish words fused by a period are separated in the transcript."""
 
     test_cases = [
         ("Y que es uno.de los lugares más caros para visitar", "uno. de"),
         ("Este.es muy importante para el proyecto", "este. es"),
         ("Son dos.com de los mejores sitios web", "dos. com"),
+        ("La página tratada.de forma correcta.", "tratada. de"),
+        ("Visita naturales.es ahora.", "naturales. es"),
     ]
 
     for test_input, expected_split in test_cases:
-        result = restore_punctuation(test_input, 'es')
+        result = transcript(test_input, 'es', tmp_path)
 
         assert expected_split in result.lower(), (
             f"Spanish words not properly separated in '{test_input}': got '{result}'"

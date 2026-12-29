@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0] - 2026-12-29
+
+Internal cleanup: transcripts don't change. Spanish had a final cleanup step (comma spacing, location commas, repeated punctuation) that never reached the transcript. It is removed, because on real episodes it would have made the text worse: "Muy bien, Nate. Ya seguimos" -> "Muy bien, Nate ya seguimos".
+
+### Removed
+- **The Spanish cleanup on the joined text** (`punctuation_restorer.py`, #22): `_normalize_mixed_terminal_punctuation()`, `_fix_location_appositive_punctuation()`, `_normalize_comma_spacing()` and `_finalize_text_common()`. About 200 lines. The per-sentence Spanish formatting (opening `¿`, repeated marks, ellipses) does reach the transcript and stays.
+
+### Developers
+- **Cause**: same as #19. The steps ran on the string `restore_punctuation()` returns, after the `Sentence` objects the TXT file is written from were already built.
+- **Why not connect them**: over 11 real episodes (41,630 words) they would have made 165 edits, and none improves the text. 150 come from the location rule, which took any "word, word. Next" for a place name and dropped the period. The other 15 are split decimals ("2,27" -> "2, 27") and capitals after an ellipsis or an answer letter ("suena... quiero" -> "suena... Quiero").
+- **`restore_punctuation()[0]`** is now the `Sentence` texts joined with spaces in every language, so nothing can be formatted there and miss the transcript.
+- **Verified**: 145 transcripts rebuilt offline before and after (11 Spanish episodes with and without speakers, the en/es/fr fixture texts, and 45 probe sentences): byte-identical.
+- **Minor bump (0.21.0)**: internal removal with no change in transcripts, as in 0.20.0.
+
+### Tests
+- Deleted with the functions they tested: `test_normalize_comma_spacing.py`, `test_number_list_spacing.py`, `test_spanish_numbers.py`, `test_finalize_text_language.py`. The `.de` / `.es` domain checks from the last one now run on the transcript, in `test_subdomain_sentence_splitting.py` and `test_spanish_false_domains.py`.
+- `test_spanish_bug_fixes.py`: the bug3 and bug4 cases now check the transcript. The two bug3 xfails were never transcript bugs, and pass.
+- `test_txt_whisper_text_kept.py`: three real Spanish lines come through unchanged, in the transcript and in the returned string. All three fail on 0.20.0.
+- Suite: **781 passed / 35 xfailed** (was 801 / 37).
+
 ## [0.20.0] - 2026-12-29
 
 Internal cleanup: transcripts don't change. English, French, German and Portuguese had rules for adding commas, hyphens and capitals that never reached the transcript. They are removed, because Whisper already writes this punctuation and the rules would have broken correct text ("New York City" -> "New, York City").

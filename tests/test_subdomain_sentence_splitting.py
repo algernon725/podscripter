@@ -37,6 +37,9 @@ pytestmark = pytest.mark.core
     ('fr', "Allez sur www.exemple.fr pour plus d'informations.", ["www.exemple.fr"]),
     ('de', "Besuchen Sie www.spiegel.de für mehr.", ["www.spiegel.de"]),
     ('pt', "Acesse www.exemplo.com.br agora.", ["www.exemplo.com.br"]),
+    # Only Spanish suppresses .de/.es ("de" is a preposition, "es" a verb).
+    ('de', "Besuchen Sie spiegel.de für mehr Informationen.", ["spiegel.de"]),
+    ('en', "Visit example.de or example.es for more.", ["example.de", "example.es"]),
     # Portuguese suppresses the ".com" rejoin ("acabou. Com ele"), so a plain .com
     # domain was split to "exemplo. com" with nothing to repair it.
     ('pt', "Acesse exemplo.com agora.", ["exemplo.com"]),

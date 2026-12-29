@@ -1,4 +1,4 @@
-"""The TXT output keeps what Whisper wrote at sentence starts and ends (#19, #25, #27, #28)."""
+"""The TXT output keeps what Whisper wrote at sentence starts and ends (#19, #22, #25, #27, #28)."""
 
 import pytest
 
@@ -57,9 +57,13 @@ def test_word_after_leading_number(language, text, expected, tmp_path):
     ('fr', 'Bonjour à tous. Où est-il ?'),                  # was "Bonjour, à tous", "est-t-il"
     ('de', 'Weißt du, ich glaube, das ist der erste Tag.'),  # was ", Ich glaube", "der Erste Tag"
     ('pt', 'Olá a todos, eu moro em São Paulo.'),           # was "Olá, a todos", "São, Paulo"
+    # Real Whisper text (Episodio313, 321, 318)
+    ('es', 'Muy bien, Nate. Ya seguimos leyendo.'),         # was "Nate ya seguimos"
+    ('es', 'Tiene un promedio de 2,27 por encuentro.'),     # was "2, 27"
+    ('es', 'Wow, suena... quiero ir yo también.'),          # was "... Quiero"
 ])
 def test_no_formatting_only_in_the_returned_string(language, text, tmp_path):
-    """The removed rules rewrote correct text, but only in restore_punctuation()[0] (#19)."""
+    """The removed rules rewrote correct text, but only in restore_punctuation()[0] (#19, #22)."""
     returned, sentences = restore_punctuation(text, language)
     assert returned == ' '.join(s.text for s in sentences) == text
     assert transcript(text, language, tmp_path) == text
