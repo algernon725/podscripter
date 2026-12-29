@@ -4,7 +4,7 @@ Comprehensive test for improved Spanish question detection
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.core
     ("necesito más información", "Statement (not a question)"),
     ("la reunión es mañana", "Statement (not a question)"),
 ])
-def test_spanish_non_question_not_detected(text, description):
+def test_spanish_non_question_not_detected(text, description, tmp_path):
     """Text expected to be a statement should not contain '?' in result."""
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert '?' not in result, f"{description}: unexpected question mark in {result!r}"

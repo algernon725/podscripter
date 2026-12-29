@@ -11,22 +11,22 @@ This test ensures that common prepositions in all supported languages (ES/EN/FR/
 do not cause sentence splits.
 """
 
-from conftest import restore_punctuation
+from conftest import transcript
 import pytest
 
 pytestmark = pytest.mark.core
 
 
-def test_spanish_preposition_a_no_split():
+def test_spanish_preposition_a_no_split(tmp_path):
     """Test that Spanish preposition 'a' does not cause sentence splits."""
     text = "entonces yo conocí a un amigo que trabajaba con cámaras pero él estaba muy ocupado"
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
 
     assert not result.endswith(' a.'), f"Sentence incorrectly ends with 'a.': {result}"
     assert ' a. ' not in result, f"Sentence incorrectly split after 'a': {result}"
 
 
-def test_spanish_prepositions_comprehensive():
+def test_spanish_prepositions_comprehensive(tmp_path):
     """Test various Spanish prepositions that should not end sentences."""
     test_cases = [
         ("buscamos a una persona que supiera grabar videos", "a"),
@@ -35,13 +35,13 @@ def test_spanish_prepositions_comprehensive():
     ]
 
     for text, preposition in test_cases:
-        result = restore_punctuation(text, 'es')
+        result = transcript(text, 'es', tmp_path)
         error_pattern = f' {preposition}. '
         assert error_pattern not in result, \
             f"Sentence incorrectly split after '{preposition}': {result}"
 
 
-def test_english_prepositions_no_split():
+def test_english_prepositions_no_split(tmp_path):
     """Test that English prepositions do not cause sentence splits."""
     test_cases = [
         ("I went to the store yesterday", "to"),
@@ -52,13 +52,13 @@ def test_english_prepositions_no_split():
     ]
 
     for text, preposition in test_cases:
-        result = restore_punctuation(text, 'en')
+        result = transcript(text, 'en', tmp_path)
         error_pattern = f' {preposition}. '
         assert error_pattern not in result, \
             f"English sentence incorrectly split after '{preposition}': {result}"
 
 
-def test_french_prepositions_no_split():
+def test_french_prepositions_no_split(tmp_path):
     """Test that French prepositions do not cause sentence splits."""
     test_cases = [
         ("je vais à la maison maintenant", "à"),
@@ -67,13 +67,13 @@ def test_french_prepositions_no_split():
     ]
 
     for text, preposition in test_cases:
-        result = restore_punctuation(text, 'fr')
+        result = transcript(text, 'fr', tmp_path)
         error_pattern = f' {preposition}. '
         assert error_pattern not in result, \
             f"French sentence incorrectly split after '{preposition}': {result}"
 
 
-def test_german_prepositions_no_split():
+def test_german_prepositions_no_split(tmp_path):
     """Test that German prepositions do not cause sentence splits."""
     test_cases = [
         ("ich gehe zu meinem Freund morgen", "zu"),
@@ -82,20 +82,20 @@ def test_german_prepositions_no_split():
     ]
 
     for text, preposition in test_cases:
-        result = restore_punctuation(text, 'de')
+        result = transcript(text, 'de', tmp_path)
         error_pattern = f' {preposition}. '
         assert error_pattern not in result, \
             f"German sentence incorrectly split after '{preposition}': {result}"
 
 
-def test_user_reported_bug():
+def test_user_reported_bug(tmp_path):
     """Test the exact scenario reported by the user from Episodio190_raw.txt"""
     text = """buscamos a una persona que supiera grabar videos entonces yo conocí a 
     un amigo que trabajaba con cámaras pero él estaba muy ocupado y él me recomendó 
     a un amigo de él y este chico pues nos grababa y todo pero él nunca mencionó 
     como tienen que comprar un micrófono de solapa"""
 
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
 
     assert ' a. U' not in result and ' a. u' not in result, \
         f"Bug reproduced: sentence split after 'a': {result}"

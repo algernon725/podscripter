@@ -3,56 +3,29 @@ Comprehensive test for the Episodio 190 number list splitting bug.
 Tests the complete pipeline from punctuation restoration to TXT writing.
 """
 
-import os
-import tempfile
-
 import pytest
 
-from conftest import restore_punctuation
-from punctuation_restorer import assemble_sentences_from_processed
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
 
-def read_txt_output(filepath):
-    """Read a TXT file and return list of non-empty paragraphs."""
-    with open(filepath, 'r') as f:
-        content = f.read()
-    paragraphs = [p.strip() for p in content.split('\n\n') if p.strip()]
-    return paragraphs
-
-
-def test_full_pipeline_episodio190():
+def test_full_pipeline_episodio190(tmp_path):
     """Test the complete pipeline with the exact text from Episodio 190."""
-    from podscripter import _write_txt
-
     text = ("Pero si tú quieres escuchar los episodios anteriores, "
             "puedes ir al episodio 147, 151, 156, 164, 170, 177 y 184. "
             "El episodio más reciente sobre esta serie fue el 184 "
             "donde hicimos el capítulo 7 y hoy vamos a hacer el capítulo 8.")
 
-    restored = restore_punctuation(text, language='es')
-    sentences, trailing = assemble_sentences_from_processed(restored, 'es')
-    if trailing:
-        sentences.append(trailing)
+    paragraphs = transcript(text, 'es', tmp_path, paragraphs=True)
 
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as f:
-        temp_file = f.name
+    standalone_184 = any(p.strip() in ["184.", "184"] for p in paragraphs)
+    y_ending = any(p.strip().endswith("y.") for p in paragraphs)
+    number_list_intact = any("177 y 184" in p for p in paragraphs)
 
-    try:
-        _write_txt(sentences, temp_file, language='es')
-        paragraphs = read_txt_output(temp_file)
-
-        standalone_184 = any(p.strip() in ["184.", "184"] for p in paragraphs)
-        y_ending = any(p.strip().endswith("y.") for p in paragraphs)
-        number_list_intact = any("177 y 184" in p for p in paragraphs)
-
-        assert not standalone_184, f"'184' is a standalone paragraph: {paragraphs}"
-        assert not y_ending, f"Found paragraph ending with 'y.': {paragraphs}"
-        assert number_list_intact, f"Number list '177 y 184' was broken apart: {paragraphs}"
-    finally:
-        if os.path.exists(temp_file):
-            os.unlink(temp_file)
+    assert not standalone_184, f"'184' is a standalone paragraph: {paragraphs}"
+    assert not y_ending, f"Found paragraph ending with 'y.': {paragraphs}"
+    assert number_list_intact, f"Number list '177 y 184' was broken apart: {paragraphs}"
 
 
 @pytest.mark.parametrize("name,text,should_have,should_not_have_separate", [
@@ -75,27 +48,12 @@ def test_full_pipeline_episodio190():
         '2018.',
     ),
 ])
-def test_edge_cases(name, text, should_have, should_not_have_separate):
+def test_edge_cases(name, text, should_have, should_not_have_separate, tmp_path):
     """Test edge cases for number list handling."""
-    from podscripter import _write_txt
+    paragraphs = transcript(text, 'es', tmp_path, paragraphs=True)
 
-    restored = restore_punctuation(text, language='es')
-    sentences, trailing = assemble_sentences_from_processed(restored, 'es')
-    if trailing:
-        sentences.append(trailing)
-
-    with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as f:
-        temp_file = f.name
-
-    try:
-        _write_txt(sentences, temp_file, language='es')
-        paragraphs = read_txt_output(temp_file)
-
-        full_text = ' '.join(paragraphs)
-        assert should_have in full_text, \
-            f"[{name}] Expected '{should_have}' in output: {paragraphs}"
-        assert not any(p.strip() == should_not_have_separate for p in paragraphs), \
-            f"[{name}] '{should_not_have_separate}' is a standalone paragraph: {paragraphs}"
-    finally:
-        if os.path.exists(temp_file):
-            os.unlink(temp_file)
+    full_text = ' '.join(paragraphs)
+    assert should_have in full_text, \
+        f"[{name}] Expected '{should_have}' in output: {paragraphs}"
+    assert not any(p.strip() == should_not_have_separate for p in paragraphs), \
+        f"[{name}] '{should_not_have_separate}' is a standalone paragraph: {paragraphs}"

@@ -4,7 +4,7 @@ Test script for improved punctuation restoration functionality
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -46,9 +46,9 @@ pytestmark = pytest.mark.core
         'Portuguese conversation - should create meaningful sentences',
     ),
 ])
-def test_improved_punctuation(lang, input_text, description):
+def test_improved_punctuation(lang, input_text, description, tmp_path):
     """Test that improved punctuation restoration creates properly punctuated output."""
-    result = restore_punctuation(input_text, lang)
+    result = transcript(input_text, lang, tmp_path)
     assert result and result.strip(), f"[{description}] Empty result for input: {input_text}"
     assert result.strip()[-1] in '.!?', \
         f"[{description}] Result doesn't end with punctuation: {result}"
@@ -74,9 +74,9 @@ def test_improved_punctuation(lang, input_text, description):
         'Should handle transitional words like "however" properly',
     ),
 ])
-def test_specific_improvements(input_text, description):
+def test_specific_improvements(input_text, description, tmp_path):
     """Test specific improvements in sentence boundary detection."""
-    result = restore_punctuation(input_text, 'en')
+    result = transcript(input_text, 'en', tmp_path)
     assert result and result.strip(), f"[{description}] Empty result for input: {input_text}"
     assert result.strip()[-1] in '.!?', \
         f"[{description}] Result doesn't end with punctuation: {result}"

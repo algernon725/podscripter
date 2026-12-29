@@ -6,7 +6,7 @@ Test to verify English question detection and punctuation.
 import re
 
 import pytest
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -35,13 +35,13 @@ ENGLISH_QUESTION_CASES = [
 
 
 @pytest.mark.parametrize("text", ENGLISH_QUESTION_CASES)
-def test_english_questions(text):
+def test_english_questions(text, tmp_path):
     """Test English questions that should have proper question marks."""
-    result = restore_punctuation(text, 'en')
+    result = transcript(text, 'en', tmp_path)
     assert result.endswith(('?', '.', '!')), f"Missing terminal punctuation: {result!r}"
 
 
-def test_english_transcription_simulation():
+def test_english_transcription_simulation(tmp_path):
     """Test that transcription segments are properly punctuated end-to-end."""
     transcription_text = """
     Are we ready
@@ -69,7 +69,7 @@ def test_english_transcription_simulation():
     sentences = []
 
     for segment in text_segments:
-        processed_segment = restore_punctuation(segment, 'en')
+        processed_segment = transcript(segment, 'en', tmp_path)
         parts = re.split(r'([.!?]+)', processed_segment)
 
         for i in range(0, len(parts), 2):

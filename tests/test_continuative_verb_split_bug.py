@@ -13,13 +13,13 @@ The text should keep "y yo estaba en Colombia y estaba continuando" together,
 but instead breaks at "estaba."
 """
 
-from conftest import restore_punctuation
+from conftest import transcript
 import pytest
 
 pytestmark = pytest.mark.core
 
 
-def test_estaba_break_with_long_text():
+def test_estaba_break_with_long_text(tmp_path):
     """
     Test that 'estaba' doesn't break with long text that triggers semantic splitting.
 
@@ -46,7 +46,7 @@ def test_estaba_break_with_long_text():
     graduado ese era mi último semestre
     """.replace('\n', ' ')
 
-    result = restore_punctuation(long_text, language='es')
+    result = transcript(long_text, 'es', tmp_path)
 
     sentences = [s.strip() for s in result.replace('?', '.').replace('!', '.').split('.') if s.strip()]
 
@@ -67,7 +67,7 @@ def test_estaba_break_with_long_text():
             "'estaba continuando' was incorrectly split"
 
 
-def test_multiple_long_text_patterns():
+def test_multiple_long_text_patterns(tmp_path):
     """Test various patterns with long text to ensure robustness."""
     test_cases = [
         {
@@ -109,7 +109,7 @@ def test_multiple_long_text_patterns():
     ]
 
     for test_case in test_cases:
-        result = restore_punctuation(test_case['text'], language='es')
+        result = transcript(test_case['text'], 'es', tmp_path)
         result_lower = result.lower()
 
         assert test_case['must_contain'] in result_lower, \

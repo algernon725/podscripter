@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.multilingual
 
@@ -44,9 +44,9 @@ _sentence_cases = [
 
 
 @pytest.mark.parametrize("language,sentence", _sentence_cases)
-def test_restore_punctuation_produces_output(language, sentence):
-    """Test that restore_punctuation returns non-empty output for each language."""
-    result = restore_punctuation(sentence, language)
+def test_transcript_not_empty(language, sentence, tmp_path):
+    """Every language produces a non-empty transcript."""
+    result = transcript(sentence, language, tmp_path)
     assert result, f"Expected non-empty result for ({language}) {sentence!r}"
 
 
@@ -107,14 +107,14 @@ _transcription_texts = {
 
 
 @pytest.mark.parametrize("language", ["en", "fr", "de", "pt"])
-def test_transcription_simulation(language):
+def test_transcription_simulation(language, tmp_path):
     """Test transcription logic produces properly punctuated sentences."""
     text = _transcription_texts[language]
     text_segments = [seg.strip() for seg in text.split('\n\n') if seg.strip()]
     sentences = []
 
     for segment in text_segments:
-        processed_segment = restore_punctuation(segment, language)
+        processed_segment = transcript(segment, language, tmp_path)
         parts = re.split(r'([.!?]+)', processed_segment)
 
         for i in range(0, len(parts), 2):

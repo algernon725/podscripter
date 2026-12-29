@@ -4,9 +4,7 @@ Test Whisper boundary integration in sentence splitting.
 This test validates that Whisper segment boundaries are used as hints
 for sentence breaks while still respecting grammatical rules.
 """
-import re
-
-from conftest import restore_punctuation
+from conftest import transcript
 from punctuation_restorer import (
     _extract_segment_boundaries,
     _char_positions_to_word_indices,
@@ -106,128 +104,44 @@ def test_violates_grammatical_rules_valid_breaks():
     assert _violates_grammatical_rules("Haus", "Dann", "de") is False
 
 
-def test_whisper_boundary_respected_good_break():
-    """Test that Whisper boundaries are honored for grammatically valid breaks."""
-    segments = [
-        {'text': 'This is a long sentence', 'start': 0.0, 'end': 2.0},
-        {'text': 'This is another sentence', 'start': 2.0, 'end': 4.0}
+# Whisper edges only count in texts over 25 words (30 in es and pt) with at least 10
+# words before the edge (min_total_words_no_split, min_words_whisper_break).
+
+def _segments(first, second):
+    return [
+        {'start': 0.0, 'end': 5.0, 'text': first},
+        {'start': 5.0, 'end': 10.0, 'text': second},
     ]
-    text = "this is a long sentence this is another sentence"
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'en', whisper_boundaries=boundaries)
-
-    assert '.' in result or '?' in result or '!' in result
 
 
-def test_whisper_boundary_ignored_conjunction():
-    """Test that Whisper boundaries are ignored when ending on a conjunction."""
-    segments = [
-        {'text': 'I went to the store and', 'start': 0.0, 'end': 2.0},
-        {'text': 'bought some milk', 'start': 2.0, 'end': 4.0}
+@pytest.mark.parametrize('language,first,second', [
+    ('en', 'Last summer we travelled across the whole country with our two children',
+     'Everyone in the family still remembers the little house near the lake where we stayed'),
+    ('es', 'El verano pasado viajamos por todo el país con nuestros dos hijos',
+     'Todos en la familia recuerdan todavía la casa pequeña cerca del lago donde dormimos aquella primera semana de agosto'),
+    ('fr', "L'été dernier nous avons traversé tout le pays avec nos deux enfants",
+     'Toute la famille se souvient encore de la petite maison près du lac où nous dormions'),
+    ('de', 'Letzten Sommer sind wir mit unseren zwei Kindern durch das ganze Land gereist',
+     'Alle in der Familie erinnern sich noch gut an das kleine Haus direkt am See'),
+], ids=['en', 'es', 'fr', 'de'])
+def test_whisper_edge_splits_unpunctuated_sentences(language, first, second, tmp_path):
+    """The edge is the only hint: the same text without it stays one sentence."""
+    text = f'{first} {second}'
+    assert transcript(text, language, tmp_path, segments=_segments(first, second), paragraphs=True) == [
+        f'{first}.', f'{second}.'
     ]
-    text = "I went to the store and bought some milk"
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'en', whisper_boundaries=boundaries)
-
-    assert result.count('.') <= 1 or result.count('!') <= 1 or result.count('?') <= 1
+    assert len(transcript(text, language, tmp_path, paragraphs=True)) == 1
 
 
-def test_whisper_boundary_ignored_preposition():
-    """Test that Whisper boundaries are ignored when ending on a preposition."""
-    segments = [
-        {'text': 'yo fui a', 'start': 0.0, 'end': 1.0},
-        {'text': 'la tienda', 'start': 1.0, 'end': 2.0}
+@pytest.mark.parametrize('language,first,second', [
+    ('en', 'Last summer we travelled across the whole country with our two children and',
+     'Everyone in the family still remembers the little house near the lake where we stayed'),
+    ('es', 'El verano pasado viajamos por todo el país con nuestros dos hijos a',
+     'Santander para conocer por fin la casa pequeña cerca del lago donde dormían mis abuelos en pleno agosto'),
+], ids=['conjunction', 'preposition'])
+def test_whisper_edge_after_connecting_word_ignored(language, first, second, tmp_path):
+    """The second segment is capitalized, so only the grammar rule prevents the split."""
+    text = f'{first} {second}'
+    assert transcript(text, language, tmp_path, segments=_segments(first, second), paragraphs=True) == [
+        f'{text}.'
     ]
-    text = "yo fui a la tienda"
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'es', whisper_boundaries=boundaries)
-
-    bad_patterns = [r'\ba\s*\.', r'\ba\s*\?', r'\ba\s*!']
-    for pattern in bad_patterns:
-        matches = re.findall(pattern, result.lower())
-        assert len(matches) == 0, f"Found bad break after 'a': {result}"
-
-
-def test_whisper_boundary_all_languages_spanish():
-    """Test boundary integration for Spanish."""
-    segments = [
-        {'text': 'Hola me llamo Juan', 'start': 0.0, 'end': 2.0},
-        {'text': 'Vivo en Madrid', 'start': 2.0, 'end': 4.0}
-    ]
-    text = "Hola me llamo Juan vivo en Madrid"
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'es', whisper_boundaries=boundaries)
-
-    assert len(result) > 0
-    has_punctuation = any(p in result for p in ['.', '!', '?'])
-    assert has_punctuation
-
-
-def test_whisper_boundary_all_languages_french():
-    """Test boundary integration for French."""
-    segments = [
-        {'text': 'Bonjour je m\'appelle Jean', 'start': 0.0, 'end': 2.0},
-        {'text': 'J\'habite à Paris', 'start': 2.0, 'end': 4.0}
-    ]
-    text = "Bonjour je m'appelle Jean j'habite à Paris"
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'fr', whisper_boundaries=boundaries)
-
-    assert len(result) > 0
-    has_punctuation = any(p in result for p in ['.', '!', '?'])
-    assert has_punctuation
-
-
-def test_whisper_boundary_all_languages_german():
-    """Test boundary integration for German."""
-    segments = [
-        {'text': 'Hallo ich heiße Hans', 'start': 0.0, 'end': 2.0},
-        {'text': 'Ich wohne in Berlin', 'start': 2.0, 'end': 4.0}
-    ]
-    text = "Hallo ich heiße Hans ich wohne in Berlin"
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'de', whisper_boundaries=boundaries)
-
-    assert len(result) > 0
-    has_punctuation = any(p in result for p in ['.', '!', '?'])
-    assert has_punctuation
-
-
-def test_backward_compatibility_no_boundaries():
-    """Test that system works as before when boundaries not provided."""
-    text = "this is a test sentence this is another test sentence"
-
-    result_no_boundaries = restore_punctuation(text, 'en')
-    result_none_boundaries = restore_punctuation(text, 'en', whisper_boundaries=None)
-
-    assert result_no_boundaries == result_none_boundaries
-    assert len(result_no_boundaries) > 0
-
-
-def test_empty_segments():
-    """Test handling of empty segment list."""
-    text = "this is a test sentence"
-    segments = []
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'en', whisper_boundaries=boundaries)
-
-    assert len(result) > 0
-
-
-def test_single_segment():
-    """Test handling of single segment."""
-    text = "this is a test sentence"
-    segments = [{'text': 'this is a test sentence', 'start': 0.0, 'end': 2.0}]
-
-    boundaries = _extract_segment_boundaries(text, segments)
-    result = restore_punctuation(text, 'en', whisper_boundaries=boundaries)
-
-    assert len(result) > 0
-    assert result.rstrip()[-1] in ['.', '!', '?']
