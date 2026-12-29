@@ -8,7 +8,9 @@ spaces after commas because the regex pattern was too restrictive.
 The fix should:
 1. Add spaces after commas in number lists: "147,151,156" -> "147, 151, 156"
 2. NOT add spaces in thousands separators: "1,000" stays "1,000"
-3. Work across all supported languages (ES, EN, FR, DE)
+
+Spanish only, and only in restore_punctuation()[0]: the TXT file keeps Whisper's
+spacing in every language. The en/fr/de copies of this test were removed in v0.20.0 (#19).
 """
 
 from conftest import restore_punctuation
@@ -59,33 +61,6 @@ def test_mixed_numbers_and_thousands():
 
     assert "1, 000" in result, \
         f"Expected '1, 000' in result: {result}"
-
-
-def test_english_number_list():
-    """Test English number lists."""
-    text = "check episodes 10,20,30,40 and 50"
-    result = restore_punctuation(text, 'en')
-
-    assert "10, 20, 30, 40 and 50" in result or "10, 20, 30, 40, and 50" in result, \
-        f"English number list should have spaces: {result}"
-
-
-def test_french_number_list():
-    """Test French number lists."""
-    text = "écoute les épisodes 15,25,35,45 et 55"
-    result = restore_punctuation(text, 'fr')
-
-    assert "15, 25, 35, 45" in result, \
-        f"French number list should have spaces: {result}"
-
-
-def test_german_number_list():
-    """Test German number lists."""
-    text = "höre Episoden 100,200,300 und 400"
-    result = restore_punctuation(text, 'de')
-
-    assert "100, 200, 300" in result, \
-        f"German number list should have spaces: {result}"
 
 
 def test_edge_cases():

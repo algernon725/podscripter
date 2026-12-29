@@ -4,19 +4,19 @@ Test to reproduce and fix English sentence splitting issues
 """
 
 import pytest
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
 ENGLISH_SPLITTING_CASES = [
     pytest.param(
         "And President Trump is putting the D. C. Police Department under federal control.",
-        "And President Trump is putting the DC Police Department under federal control.",
+        "And President Trump is putting the D.C. Police Department under federal control.",
         id="do-not-split-dotted-acronym-DC",
     ),
     pytest.param(
         "He calls the U. S. Capitol a place of unchecked crime and squalor.",
-        "He calls the US Capitol a place of unchecked crime and squalor.",
+        "He calls the U.S. Capitol a place of unchecked crime and squalor.",
         id="do-not-split-dotted-acronym-US",
     ),
     pytest.param(
@@ -80,7 +80,6 @@ ENGLISH_SPLITTING_CASES = [
 
 
 @pytest.mark.parametrize("input_text,expected", ENGLISH_SPLITTING_CASES)
-def test_english_sentence_splitting(input_text, expected):
+def test_english_sentence_splitting(input_text, expected, tmp_path):
     """Test English sentence splitting issues."""
-    result = restore_punctuation(input_text, 'en')
-    assert result.strip() == expected.strip()
+    assert transcript(input_text, 'en', tmp_path) == expected

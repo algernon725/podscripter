@@ -4,7 +4,7 @@ Test to reproduce and fix French sentence splitting issues
 """
 
 import pytest
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -70,7 +70,6 @@ FRENCH_SPLITTING_CASES = [
 
 
 @pytest.mark.parametrize("input_text,expected", FRENCH_SPLITTING_CASES)
-def test_french_sentence_splitting(input_text, expected):
+def test_french_sentence_splitting(input_text, expected, tmp_path):
     """Test French sentence splitting issues."""
-    result = restore_punctuation(input_text, 'fr')
-    assert result.strip() == expected.strip()
+    assert transcript(input_text, 'fr', tmp_path) == expected

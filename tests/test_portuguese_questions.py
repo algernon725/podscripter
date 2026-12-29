@@ -60,12 +60,6 @@ def test_portuguese_has_no_inverted_marks():
         assert '¡' not in result, f"Unexpected inverted exclamation mark: {result!r}"
 
 
-def test_portuguese_greeting_comma():
-    """A greeting at the start of a sentence should be followed by a comma."""
-    result = restore_punctuation("olá como vai você", 'pt')
-    assert result.lower().startswith("olá,"), f"Expected comma after greeting: {result!r}"
-
-
 def test_portuguese_transcription_simulation():
     """Test that transcription segments are properly punctuated end-to-end."""
     transcription_text = """

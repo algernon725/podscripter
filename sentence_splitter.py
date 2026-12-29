@@ -376,7 +376,7 @@ class SentenceSplitter:
 
         Args:
             language: Language code (en, es, fr, de, pt)
-            config: LanguageConfig with thresholds and language-specific settings
+            config: LanguageConfig with the language's thresholds
         """
         self.language = language
         self.config = config

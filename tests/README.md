@@ -58,10 +58,11 @@ Tests are categorized using pytest markers (defined in `pyproject.toml`):
 
 **The `restore_punctuation` wrapper does not test the transcript.** It returns
 `restore_punctuation()[0]`, a joined string the TXT writer never uses: the file is
-written from the returned `Sentence` objects. Some formatting only reaches that string,
+written from the returned `Sentence` objects. Some Spanish formatting only reaches that string,
 and it also skips steps that `_assemble_sentences()` runs first, such as initials
-normalization. A spaCy capitalization pass went unnoticed for nine months because its
-output only reached that string (removed in v0.15.0). To test what users actually get,
+normalization. A spaCy capitalization pass (removed in v0.15.0) and the en/fr/de/pt
+comma and hyphenation rules (removed in v0.20.0) went unnoticed because their output only
+reached that string. To test what users actually get,
 assert on `podscripter._assemble_sentences()` + `_write_txt()`.
 
 ### Caching and rate limiting

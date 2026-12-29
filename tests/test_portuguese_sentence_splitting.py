@@ -3,12 +3,12 @@
 Test Portuguese sentence splitting and formatting.
 
 Mirrors the per-language splitting suites for en/fr/de. Cases marked xfail are
-limitations shared with the other light-path languages (en/fr/de), not
+limitations shared with en/fr/de, not
 Portuguese-specific regressions -- see the individual reasons.
 """
 
 import pytest
-from conftest import restore_punctuation
+from conftest import restore_punctuation, transcript
 
 pytestmark = pytest.mark.core
 
@@ -59,11 +59,8 @@ PORTUGUESE_SPLITTING_CASES = [
         "Eu sou o João de Lisboa, Portugal.",
         id="location-appositive-comma",
         marks=pytest.mark.xfail(
-            reason="Shared light-path gap: the location-comma heuristic needs "
-                   "capitalized place names, and nothing capitalizes lowercase input "
-                   "(spaCy, removed in v0.15.0, only ever capitalized a discarded "
-                   "string). en ('from London England') and fr ('de Paris France') "
-                   "behave identically."
+            reason="Accepted limitation (#13): lowercase input gets no proper-noun "
+                   "capitalization, and punctuation missing from the input is not invented"
         ),
     ),
     pytest.param(
@@ -71,19 +68,17 @@ PORTUGUESE_SPLITTING_CASES = [
         "A que horas é a reunião amanhã?",
         id="question-about-time",
         marks=pytest.mark.xfail(
-            reason="Shared light-path gap: question detection matches on the first "
-                   "token, so 'a que horas ...' is missed. de and en are xfail/fail "
-                   "on the same construction."
+            reason="Accepted limitation (#12, #13): no '?' in the input; implicit "
+                   "questions are not detected from text alone"
         ),
     ),
 ]
 
 
 @pytest.mark.parametrize("input_text,expected", PORTUGUESE_SPLITTING_CASES)
-def test_portuguese_sentence_splitting(input_text, expected):
+def test_portuguese_sentence_splitting(input_text, expected, tmp_path):
     """Test Portuguese sentence splitting and formatting."""
-    result = restore_punctuation(input_text, 'pt')
-    assert result.strip() == expected.strip()
+    assert transcript(input_text, 'pt', tmp_path) == expected
 
 
 @pytest.mark.parametrize("text", [

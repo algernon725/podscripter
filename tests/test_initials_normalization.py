@@ -3,14 +3,14 @@
 Test normalization of person initials and organizational acronyms.
 
 Tests both the _normalize_initials_and_acronyms function directly (unit tests)
-and the end-to-end pipeline behavior through restore_punctuation.
+and the end-to-end pipeline behavior.
 
 Normalization runs in podscripter._assemble_sentences(), before
 restore_punctuation(). restore_punctuation() on its own does not normalize, so
 end-to-end checks must go through _assemble_sentences().
 """
 
-from conftest import restore_punctuation
+from conftest import transcript
 from podscripter import _assemble_sentences
 from punctuation_restorer import _normalize_initials_and_acronyms
 import pytest
@@ -77,13 +77,13 @@ def test_no_initials_unchanged():
 
 # ── End-to-end pipeline tests ────────────────────────────────────────────────
 
-def test_english_organizational_acronyms():
+def test_english_organizational_acronyms(tmp_path):
     """English organizational acronyms survive the full pipeline."""
     test_cases = [
         {
             'input': 'the U. S. Capitol is in Washington D. C.',
             'description': 'U.S. and D.C. acronyms',
-            'expected_acronyms': ['US', 'DC']
+            'expected_acronyms': ['U.S.', 'DC.']
         },
         {
             'input': 'he lives in the U. S. A. and works for the F. B. I.',
@@ -93,7 +93,7 @@ def test_english_organizational_acronyms():
     ]
 
     for test in test_cases:
-        result = restore_punctuation(test['input'], 'en')
+        result = transcript(test['input'], 'en', tmp_path)
 
         for acronym in test['expected_acronyms']:
             assert acronym in result, \
