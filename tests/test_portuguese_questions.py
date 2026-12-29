@@ -9,7 +9,7 @@ Covers both Brazilian and European Portuguese forms (Whisper reports a single
 import re
 
 import pytest
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -41,9 +41,9 @@ PORTUGUESE_QUESTION_CASES = [
 
 
 @pytest.mark.parametrize("text", PORTUGUESE_QUESTION_CASES)
-def test_portuguese_questions(text):
+def test_portuguese_questions(text, tmp_path):
     """Test Portuguese questions that should have proper terminal punctuation."""
-    result = restore_punctuation(text, 'pt')
+    result = transcript(text, 'pt', tmp_path)
     assert result.endswith(('?', '.', '!')), f"Missing terminal punctuation: {result!r}"
 
 
@@ -52,15 +52,15 @@ def test_portuguese_questions(text):
 # question detection is an accepted limitation (#12).
 
 
-def test_portuguese_has_no_inverted_marks():
+def test_portuguese_has_no_inverted_marks(tmp_path):
     """Portuguese must never receive Spanish inverted '¿'/'¡' marks."""
     for text in PORTUGUESE_QUESTION_CASES:
-        result = restore_punctuation(text, 'pt')
+        result = transcript(text, 'pt', tmp_path)
         assert '¿' not in result, f"Unexpected inverted question mark: {result!r}"
         assert '¡' not in result, f"Unexpected inverted exclamation mark: {result!r}"
 
 
-def test_portuguese_transcription_simulation():
+def test_portuguese_transcription_simulation(tmp_path):
     """Test that transcription segments are properly punctuated end-to-end."""
     transcription_text = """
     Estamos prontos
@@ -88,7 +88,7 @@ def test_portuguese_transcription_simulation():
     sentences = []
 
     for segment in text_segments:
-        processed_segment = restore_punctuation(segment, 'pt')
+        processed_segment = transcript(segment, 'pt', tmp_path)
         parts = re.split(r'([.!?]+)', processed_segment)
 
         for i in range(0, len(parts), 2):

@@ -7,7 +7,7 @@ and properly paired (we should not strip inverted question marks in embedded cla
 import re
 
 import pytest
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -25,14 +25,14 @@ def norm(s: str) -> str:
 # — verb-first / implicit questions (CLOSED)".
 
 
-def test_preserve_embedded_yesno_question():
+def test_preserve_embedded_yesno_question(tmp_path):
     inp = "La pregunta es, ¿estamos listos?, y si no, seguimos"
-    out = norm(restore_punctuation(inp, 'es'))
+    out = norm(transcript(inp, 'es', tmp_path))
     assert "¿estamos listos?" in out.lower(), out
 
 
-def test_do_not_double_wrap_embedded():
+def test_do_not_double_wrap_embedded(tmp_path):
     inp = "Te escribo: ¿Hola, cómo estás?, espero que bien"
-    out = norm(restore_punctuation(inp, 'es'))
+    out = norm(transcript(inp, 'es', tmp_path))
     assert out.count('¿') == 1 and out.count('?') >= 1, out
     assert "¿Hola, cómo estás?" in out or "¿hola, cómo estás?" in out.lower(), out

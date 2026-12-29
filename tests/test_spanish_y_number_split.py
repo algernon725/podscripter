@@ -5,7 +5,7 @@ Test the specific Spanish "y 184" splitting bug.
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 from punctuation_restorer import _get_language_config
 from sentence_splitter import SentenceSplitter
 
@@ -32,12 +32,12 @@ def test_spanish_y_number():
         f"'y 184' not kept together: {sentences}"
 
 
-def test_full_restoration_spanish():
+def test_full_restoration_spanish(tmp_path):
     """Test full restoration pipeline for Spanish."""
 
     text = "Pero si tú quieres escuchar los episodios anteriores, puedes ir al episodio 147, 151, 156, 164, 170, 177 y 184"
 
-    result = restore_punctuation(text, language='es')
+    result = transcript(text, 'es', tmp_path)
 
     if "y." in result and "184" in result:
         assert "y. 184" not in result and "y.\n184" not in result, \
@@ -47,10 +47,10 @@ def test_full_restoration_spanish():
         f"Number list not preserved: {result}"
 
 
-def test_simple_spanish_list():
+def test_simple_spanish_list(tmp_path):
     """Test simple Spanish number list."""
     text = "Los episodios son 1, 2, 3 y 4"
 
-    result = restore_punctuation(text, language='es')
+    result = transcript(text, 'es', tmp_path)
 
     assert "3 y 4" in result, f"Simple list broken: {result}"

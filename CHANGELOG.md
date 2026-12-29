@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.22.0] - 2026-12-29
+
+Test cleanup: transcripts don't change. Tests that check output now check the transcript users get, instead of an internal string that is never written to the file.
+
+### Developers
+- **Test wrapper removed** (`tests/conftest.py`, #22): the `restore_punctuation` helper returned `restore_punctuation()[0]`, which the TXT writer never uses. That is how the rules removed in 0.15.0, 0.20.0 and 0.21.0 went unnoticed. The 33 test files that used it now use `transcript()`, which runs the real TXT path. No existing expectation had to change.
+- **No production code changed.**
+- **Minor bump (0.22.0)**: internal test change with no change in transcripts, as in 0.21.0.
+
+### Tests
+- `test_whisper_boundary_integration.py` and `test_diarization_connector_words.py`: the tests that ran whole texts could not catch a splitting bug. They passed parameters nothing reads, speaker segments in a format the splitter ignores, or looked for newlines in a string that has none. With the three splitter rules they were meant to cover disabled, all of them still passed. Rewritten with timed segments; each rule now has tests that fail without it.
+- `test_pues_que_split_bug.py` and `test_spanish_number_list_splitting.py`: sentence-split checks now look at real paragraphs, for the same newline reason.
+- `test_episodio190_number_list.py`, `test_episodio190_y_eco_bug.py` and `test_multilingual_number_lists.py`: check the transcript directly instead of rebuilding the sentences with `assemble_sentences_from_processed()`, which the pipeline doesn't use.
+- Suite: **780 passed / 35 xfailed** (was 781 / 35).
+
 ## [0.21.0] - 2026-12-29
 
 Internal cleanup: transcripts don't change. Spanish had a final cleanup step (comma spacing, location commas, repeated punctuation) that never reached the transcript. It is removed, because on real episodes it would have made the text worse: "Muy bien, Nate. Ya seguimos" -> "Muy bien, Nate ya seguimos".

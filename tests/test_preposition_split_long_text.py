@@ -6,13 +6,13 @@ The bug occurs when semantic splitting thresholds are exceeded (min_total_words_
 This test uses realistic long Spanish text to trigger the semantic splitter.
 """
 
-from conftest import restore_punctuation
+from conftest import transcript
 import pytest
 
 pytestmark = pytest.mark.core
 
 
-def test_spanish_long_text_no_preposition_split():
+def test_spanish_long_text_no_preposition_split(tmp_path):
     """Test that Spanish preposition 'a' doesn't cause splits in long texts."""
     long_text = """Claramente no sabíamos muy bien lo que estábamos haciendo 
     porque qué hicimos buscamos a una persona que supiera grabar videos 
@@ -27,7 +27,7 @@ def test_spanish_long_text_no_preposition_split():
     no es muy buena pero ya después conocimos a otra persona cambiamos de 
     videógrafo y así fuimos mejorando"""
 
-    result = restore_punctuation(long_text, 'es')
+    result = transcript(long_text, 'es', tmp_path)
 
     prepositions = ['a', 'de', 'en', 'con', 'por', 'para', 'ante']
     for prep in prepositions:
@@ -42,7 +42,7 @@ def test_spanish_long_text_no_preposition_split():
                 f"Sentence {i+1} ends with preposition '{prep}': '{sentence}'"
 
 
-def test_all_spanish_prepositions_comprehensive():
+def test_all_spanish_prepositions_comprehensive(tmp_path):
     """Test comprehensive list of Spanish prepositions in realistic contexts."""
     test_cases = [
         ("vamos a la ciudad mañana por la tarde", "a"),
@@ -67,7 +67,7 @@ def test_all_spanish_prepositions_comprehensive():
 
     for text, preposition in test_cases:
         extended_text = f"Hola para todos cómo están ojalá que muy bien les cuento que {text} y eso es todo lo que quería decir"
-        result = restore_punctuation(extended_text, 'es')
+        result = transcript(extended_text, 'es', tmp_path)
 
         error_pattern = f' {preposition}. '
         if error_pattern in result:
@@ -77,7 +77,7 @@ def test_all_spanish_prepositions_comprehensive():
             raise AssertionError(f"Preposition '{preposition}' caused split. Context: ...{context}...")
 
 
-def test_contracted_prepositions():
+def test_contracted_prepositions(tmp_path):
     """Test Spanish contracted prepositions (al, del)."""
     test_cases = [
         ("voy al mercado mañana temprano", "al"),
@@ -86,7 +86,7 @@ def test_contracted_prepositions():
 
     for text, contraction in test_cases:
         extended_text = f"Les cuento una historia interesante {text} y fue una experiencia increíble"
-        result = restore_punctuation(extended_text, 'es')
+        result = transcript(extended_text, 'es', tmp_path)
 
         error_pattern = f' {contraction}. '
         assert error_pattern not in result, \

@@ -53,17 +53,22 @@ Tests are categorized using pytest markers (defined in `pyproject.toml`):
 
 ### Shared test infrastructure
 
-- `tests/conftest.py` — shared fixtures (`MockConfig`, language-specific `SentenceSplitter` instances, `restore_punctuation` wrapper, `transcript()` real-TXT-path helper with optional Whisper and speaker segments)
+- `tests/conftest.py` — shared fixtures (`MockConfig`, language-specific `SentenceSplitter` instances, `transcript()` real-TXT-path helper with optional Whisper and speaker segments)
 - `pyproject.toml` — pytest configuration, marker definitions, and default run options
 
-**The `restore_punctuation` wrapper does not test the transcript.** It returns
-`restore_punctuation()[0]`, a joined string the TXT writer never uses: the file is
-written from the returned `Sentence` objects. Since v0.21.0 the string holds the same
-sentences, but it skips initials normalization, sentence merges and everything
+**Check output with `transcript()`, not `restore_punctuation()[0]`.** The TXT file is
+written from the `Sentence` objects `restore_punctuation()` returns; the string next to
+them is never written. It skips initials normalization, sentence merges and everything
 `_write_txt()` does (spacing, domains, capitals). Three sets of rules went unnoticed for
-months because their output only reached that string (removed in v0.15.0, v0.20.0 and
-v0.21.0). To test what users actually get,
-assert on `podscripter._assemble_sentences()` + `_write_txt()`.
+months because tests only checked that string (removed in v0.15.0, v0.20.0 and v0.21.0).
+
+- `transcript(text, language, tmp_path)` returns the transcript on one line.
+- `paragraphs=True` returns one item per paragraph. Use it to check where sentences split:
+  the one-line form has no newlines to split on.
+- `segments=` and `speaker_segments=` take timed segments, as Whisper and pyannote return
+  them. A Whisper edge only counts in texts over 25 words (30 in Spanish and Portuguese).
+
+Call `restore_punctuation()` directly only to test the function itself.
 
 ### Caching and rate limiting
 

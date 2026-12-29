@@ -4,7 +4,7 @@ Test to verify Spanish introductions and statements are not incorrectly detected
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.core
     ("es de santander", 'Statement with "es de"'),
     ("estoy de acuerdo", 'Statement with "estoy de"'),
 ])
-def test_spanish_introductions(text, description):
+def test_spanish_introductions(text, description, tmp_path):
     """Spanish introductions and statements should NOT be detected as questions."""
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert '?' not in result, f"{description}: unexpected question mark in {result!r}"

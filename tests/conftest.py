@@ -5,26 +5,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
 from sentence_splitter import SentenceSplitter
-from punctuation_restorer import restore_punctuation as _restore_punctuation
-
-
-def restore_punctuation(text, language='en', **kwargs):
-    """Wrapper around restore_punctuation that returns only the text string.
-
-    The real restore_punctuation returns (text, sentences). Tests almost always
-    only need the text, so this helper unpacks it.
-    """
-    result = _restore_punctuation(text, language, **kwargs)
-    if isinstance(result, tuple):
-        return result[0]
-    return result
 
 
 def transcript(text, language, tmp_path, *, segments=None, speaker_segments=None, paragraphs=False):
     """Run text through the real TXT path and return the transcript, whitespace-collapsed.
 
-    Unlike the restore_punctuation wrapper above, this is what users get:
-    _assemble_sentences() -> _write_txt(). Prefer it for output assertions (#22).
+    This is what users get: _assemble_sentences() -> _write_txt(). Use it for
+    output assertions, not restore_punctuation()[0], which is never written (#22).
 
     segments: Whisper segments ('start', 'end', 'text'); default one 0-5 s segment
     holding all of text. speaker_segments: diarization segments ('start', 'end',

@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -23,13 +23,13 @@ pytestmark = pytest.mark.core
     "Te parece bien?",
     "Pueden ayudarme?",
 ])
-def test_spanish_inverted_questions(text):
+def test_spanish_inverted_questions(text, tmp_path):
     """A Spanish question Whisper ended with '?' gets the opening '¿'."""
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert result.startswith('¿') and result.endswith('?'), f"Expected ¿…? in {result!r}"
 
 
-def test_transcription_pipeline_punctuation():
+def test_transcription_pipeline_punctuation(tmp_path):
     """Simulated transcription pipeline should produce properly punctuated sentences."""
     transcription_text = (
         "Estamos listos\n\n"
@@ -48,7 +48,7 @@ def test_transcription_pipeline_punctuation():
     sentences = []
 
     for segment in text_segments:
-        processed_segment = restore_punctuation(segment, 'es')
+        processed_segment = transcript(segment, 'es', tmp_path)
         parts = re.split(r'([.!?]+)', processed_segment)
 
         for i in range(0, len(parts), 2):

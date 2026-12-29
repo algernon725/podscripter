@@ -5,7 +5,7 @@ Tests the four specific bugs mentioned by the user.
 
 import pytest
 
-from conftest import restore_punctuation, transcript
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -16,9 +16,9 @@ pytestmark = pytest.mark.core
     "También sí",
     "Es el que le dice al empleado que ya no va a trabajar más",
 ])
-def test_bug1_missing_end_punctuation(text):
+def test_bug1_missing_end_punctuation(text, tmp_path):
     """Sentences must end with proper punctuation, not nothing."""
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert result[-1] in '.?!', f"Missing end punctuation: {result!r}"
 
 
@@ -27,9 +27,9 @@ def test_bug1_missing_end_punctuation(text):
     "También sí,",
     "Es el que le dice al empleado que ya no va a trabajar más,",
 ])
-def test_bug2_trailing_commas(text):
+def test_bug2_trailing_commas(text, tmp_path):
     """Sentences must not end with a trailing comma."""
-    result = restore_punctuation(text, 'es')
+    result = transcript(text, 'es', tmp_path)
     assert not result.rstrip().endswith(','), f"Trailing comma: {result!r}"
 
 
@@ -59,7 +59,7 @@ def test_bug4_question_mark_after_period(tmp_path):
 # went in v0.8.2. Text-only question detection is an accepted limitation (#12).
 
 
-def test_complex_spanish_text():
+def test_complex_spanish_text(tmp_path):
     """Test with more complex Spanish text that might have multiple issues."""
     complex_text = (
         "Exactamente yo sé muy poco de todo Todo en general en esta área "
@@ -73,6 +73,6 @@ def test_complex_spanish_text():
         "a salir de esto tenemos que reconocer ¿La realidad estar conscientes "
         "de qué está pasando alrededor de nosotros ser conscientes de que sí"
     )
-    result = restore_punctuation(complex_text, 'es')
+    result = transcript(complex_text, 'es', tmp_path)
     assert len(result) > 0, "Result should not be empty"
     assert result[-1] in '.?!', f"Result should end with punctuation: {result!r}"

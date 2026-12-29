@@ -6,12 +6,12 @@ import re
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.transcription
 
 
-def test_transcription_logic():
+def test_transcription_logic(tmp_path):
     """Simulate the exact transcription logic from podscripter.py."""
 
     raw_text = """
@@ -39,7 +39,7 @@ def test_transcription_logic():
     lang_for_punctuation = 'es'
 
     for segment in text_segments:
-        processed_segment = restore_punctuation(segment, lang_for_punctuation)
+        processed_segment = transcript(segment, lang_for_punctuation, tmp_path)
         parts = re.split(r'([.!?]+)', processed_segment)
 
         for j in range(0, len(parts), 2):

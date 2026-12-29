@@ -4,7 +4,7 @@ Test to reproduce and fix Spanish sentence splitting issues
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -69,9 +69,9 @@ pytestmark = pytest.mark.core
         marks=pytest.mark.xfail(reason="Accepted limitation (#12, #13): no '?' in the input; implicit questions are not detected from text alone"),
     ),
 ])
-def test_spanish_sentence_splitting(input_text, expected):
+def test_spanish_sentence_splitting(input_text, expected, tmp_path):
     """Test Spanish sentence splitting issues."""
-    result = restore_punctuation(input_text, 'es')
+    result = transcript(input_text, 'es', tmp_path)
     assert result.strip() == expected.strip(), (
         f"got {result!r}, expected {expected!r}"
     )

@@ -1,171 +1,62 @@
 #!/usr/bin/env python3
 """
-Tests for connector word handling when using speaker diarization.
+Connector words ("y", "and", "et", "und") at a Whisper edge, with diarization.
 
-When the same speaker continues speaking, sentences should not be split
-before connector words like "Y" (Spanish), "and" (English), "et" (French), "und" (German).
+When the same speaker goes on after the edge, the sentence must not be split before
+the connector. When another speaker takes over, it must.
 """
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
 
-def create_mock_speaker_segments_same_speaker(text: str) -> list[dict]:
-    """Create mock speaker segments where the entire text is spoken by one speaker."""
-    return [{
-        'start_char': 0,
-        'end_char': len(text),
-        'speaker': 'SPEAKER_00'
-    }]
+# Long enough for a Whisper edge to count (over 25 words, 30 in es): without
+# speaker information, every one of these splits at the edge.
+CASES = [
+    # From Episodio212
+    ('es', 'Andrea siempre tiene muchos sueños que está recordando en la mañana',
+     'Y yo no recuerdo muchos sueños pero ella me cuenta cinco o seis sueños diferentes que tuvo esa misma noche'),
+    ('en', 'I love reading books about the history of every country we visit',
+     'And I enjoy learning new things every day with my friends from the old school'),
+    ('en', 'She really wanted to go to the big concert with all her friends',
+     "But she couldn't make it on time because the last train left the station early"),
+    ('fr', "J'aime beaucoup lire des livres sur l'histoire de tous les pays visités",
+     "Et j'aime apprendre de nouvelles choses tous les jours avec mes amis de la vieille école"),
+    ('fr', 'Elle voulait vraiment partir au grand concert avec toutes ses amies hier',
+     'Mais elle ne pouvait pas arriver à temps parce que le dernier train était déjà parti'),
+    ('de', 'Ich lese sehr gerne Bücher über die Geschichte aller Länder dieser Welt',
+     'Und ich lerne jeden Tag gerne neue Dinge mit meinen Freunden aus der alten Schule'),
+    ('de', 'Sie wollte wirklich gerne mit allen Freundinnen auf das große Konzert in Berlin',
+     'Aber sie konnte nicht rechtzeitig ankommen weil der letzte Zug schon früh abgefahren war'),
+]
+IDS = ['es-y', 'en-and', 'en-but', 'fr-et', 'fr-mais', 'de-und', 'de-aber']
 
 
-def create_mock_speaker_segments_two_speakers(text: str, split_at_char: int) -> list[dict]:
-    """Create mock speaker segments with a speaker change at a specific character position."""
-    return [
-        {
-            'start_char': 0,
-            'end_char': split_at_char,
-            'speaker': 'SPEAKER_00'
-        },
-        {
-            'start_char': split_at_char,
-            'end_char': len(text),
-            'speaker': 'SPEAKER_01'
-        }
+def _run(language, first, second, tmp_path, speakers=None):
+    segments = [
+        {'start': 0.0, 'end': 5.0, 'text': first},
+        {'start': 5.0, 'end': 10.0, 'text': second},
+    ]
+    if speakers:
+        speakers = [
+            {'start': 0.0, 'end': 5.0, 'speaker': speakers[0]},
+            {'start': 5.0, 'end': 10.0, 'speaker': speakers[1]},
+        ]
+    return transcript(f'{first} {second}', language, tmp_path,
+                      segments=segments, speaker_segments=speakers, paragraphs=True)
+
+
+@pytest.mark.parametrize('language,first,second', CASES, ids=IDS)
+def test_same_speaker_continues_after_connector(language, first, second, tmp_path):
+    assert len(_run(language, first, second, tmp_path)) == 2, 'Case no longer splits without speakers'
+    assert _run(language, first, second, tmp_path, ('SPEAKER_00', 'SPEAKER_00')) == [
+        f'{first} {second[0].lower()}{second[1:]}.'
     ]
 
 
-class TestDiarizationConnectorWords:
-    """Test that connector words don't cause sentence splits when same speaker continues."""
-
-    def test_same_speaker_no_connector_split_spanish_y(self):
-        """When same speaker continues with 'Y', should not split sentence."""
-        text = "Andrea siempre tiene muchos sueños que están recordando en la mañana Y yo no recuerdo muchos sueños"
-
-        result = restore_punctuation(text, language='es', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('Y '):
-                assert False, f"Sentence incorrectly starts with 'Y': {sentence}"
-
-    def test_same_speaker_no_connector_split_spanish_full_example(self):
-        """Full example from user's Episodio212 transcription."""
-        text = "Andrea siempre tiene muchos sueños que están recordando en la mañana y yo no recuerdo muchos sueños"
-
-        speaker_segments = create_mock_speaker_segments_same_speaker(text)
-
-        result = restore_punctuation(text, language='es', whisper_boundaries=None, speaker_boundaries=None, speaker_segments=speaker_segments)
-
-        lines = [s.strip() for s in result.split('\n') if s.strip()]
-        for line in lines:
-            assert not line.startswith('Y '), f"Sentence should not start with 'Y': {line}"
-
-    def test_same_speaker_no_connector_split_spanish_second_example(self):
-        """Second example from user's Episodio212 transcription."""
-        text = "No recuerdo nada y yo le cuento como 5 o 6 sueños diferentes que tuve y los recuerdo muy bien"
-
-        speaker_segments = create_mock_speaker_segments_same_speaker(text)
-
-        result = restore_punctuation(text, language='es', whisper_boundaries=None, speaker_boundaries=None, speaker_segments=speaker_segments)
-
-        lines = [s.strip() for s in result.split('\n') if s.strip()]
-        for line in lines:
-            assert not line.startswith('Y '), f"Sentence should not start with 'Y': {line}"
-
-    def test_same_speaker_no_connector_split_english_and(self):
-        """When same speaker continues with 'and', should not split sentence."""
-        text = "I love reading books and I enjoy learning new things every day"
-
-        result = restore_punctuation(text, language='en', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('And '):
-                assert False, f"Sentence incorrectly starts with 'And': {sentence}"
-
-    def test_same_speaker_no_connector_split_english_but(self):
-        """When same speaker continues with 'but', should not split sentence."""
-        text = "She wanted to go but she couldn't make it on time"
-
-        result = restore_punctuation(text, language='en', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('But '):
-                assert False, f"Sentence incorrectly starts with 'But': {sentence}"
-
-    def test_same_speaker_no_connector_split_french_et(self):
-        """When same speaker continues with 'et', should not split sentence."""
-        text = "J'aime lire des livres et j'aime apprendre de nouvelles choses"
-
-        result = restore_punctuation(text, language='fr', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('Et '):
-                assert False, f"Sentence incorrectly starts with 'Et': {sentence}"
-
-    def test_same_speaker_no_connector_split_french_mais(self):
-        """When same speaker continues with 'mais', should not split sentence."""
-        text = "Elle voulait partir mais elle ne pouvait pas"
-
-        result = restore_punctuation(text, language='fr', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('Mais '):
-                assert False, f"Sentence incorrectly starts with 'Mais': {sentence}"
-
-    def test_same_speaker_no_connector_split_german_und(self):
-        """When same speaker continues with 'und', should not split sentence."""
-        text = "Ich lese gerne Bücher und ich lerne gerne neue Dinge"
-
-        result = restore_punctuation(text, language='de', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('Und '):
-                assert False, f"Sentence incorrectly starts with 'Und': {sentence}"
-
-    def test_same_speaker_no_connector_split_german_aber(self):
-        """When same speaker continues with 'aber', should not split sentence."""
-        text = "Sie wollte gehen aber sie konnte nicht rechtzeitig ankommen"
-
-        result = restore_punctuation(text, language='de', whisper_boundaries=None, speaker_boundaries=None)
-
-        sentences = [s.strip() for s in result.split('\n') if s.strip()]
-        for sentence in sentences:
-            if sentence.startswith('Aber '):
-                assert False, f"Sentence incorrectly starts with 'Aber': {sentence}"
-
-    def test_legitimate_sentence_start_allowed(self):
-        """Legitimate sentences CAN start after proper breaks (question/exclamation)."""
-        text = "¿Cómo estás? Y tú, ¿qué tal?"
-
-        result = restore_punctuation(text, language='es', whisper_boundaries=None, speaker_boundaries=None)
-        assert result is not None
-
-    def test_different_speaker_with_connector_allows_break(self):
-        """When DIFFERENT speakers speak, connector words CAN start new sentences."""
-        text = "I like coffee and I like tea"
-
-        speaker_segments = create_mock_speaker_segments_two_speakers(text, 14)
-
-        result = restore_punctuation(text, language='en', whisper_boundaries=None, speaker_boundaries=None, speaker_segments=speaker_segments)
-        assert result is not None
-
-    def test_same_speaker_long_text_spanish(self):
-        """Test with longer Spanish text to trigger semantic splitting."""
-        text = "Andrea siempre tiene muchos sueños que están recordando en la mañana y yo no recuerdo muchos sueños y Nate siempre me dice que no recuerda nada y yo le cuento como cinco o seis sueños diferentes que tuve y los recuerdo muy bien"
-
-        speaker_segments = create_mock_speaker_segments_same_speaker(text)
-
-        result = restore_punctuation(text, language='es', whisper_boundaries=None, speaker_boundaries=None, speaker_segments=speaker_segments)
-
-        lines = [s.strip() for s in result.split('\n') if s.strip()]
-        for line in lines:
-            assert not line.startswith('Y '), f"Sentence should not start with 'Y': {line}"
+@pytest.mark.parametrize('language,first,second', CASES, ids=IDS)
+def test_new_speaker_splits_before_connector(language, first, second, tmp_path):
+    assert _run(language, first, second, tmp_path, ('SPEAKER_00', 'SPEAKER_01')) == [f'{first}.', f'{second}.']

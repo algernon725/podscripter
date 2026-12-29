@@ -8,7 +8,7 @@ Portuguese-specific regressions -- see the individual reasons.
 """
 
 import pytest
-from conftest import restore_punctuation, transcript
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -86,9 +86,9 @@ def test_portuguese_sentence_splitting(input_text, expected, tmp_path):
     "ela foi para a praia com os amigos dela",
     "nós temos que falar sobre o projeto novo",
 ])
-def test_portuguese_no_split_after_function_words(text):
+def test_portuguese_no_split_after_function_words(text, tmp_path):
     """Contractions and prepositions must never end a sentence."""
-    result = restore_punctuation(text, 'pt')
+    result = transcript(text, 'pt', tmp_path)
     forbidden_endings = (
         ' no.', ' na.', ' do.', ' da.', ' dos.', ' das.', ' ao.', ' com.',
         ' para.', ' de.', ' em.', ' os.', ' as.', ' que.',

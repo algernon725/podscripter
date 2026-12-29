@@ -13,12 +13,12 @@ Root cause: No guard prevents splitting after/before "¿" in _should_end_sentenc
 
 import pytest
 
-from conftest import restore_punctuation
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
 
-def test_pues_que_split():
+def test_pues_que_split(tmp_path):
     """
     Test that "Pues, ¿qué pasó, Nate?" is NOT split into two sentences.
 
@@ -28,12 +28,11 @@ def test_pues_que_split():
     Bug: Incorrectly splits to "Pues, ¿Qué?" | "¿Pasó, Nate?"
     """
     raw_input = "Pues, ¿qué pasó, Nate?"
-    result = restore_punctuation(raw_input, language='es')
-
-    lines = result.strip().split('\n')
+    lines = transcript(raw_input, 'es', tmp_path, paragraphs=True)
     assert len(lines) == 1, \
         f"Sentence was incorrectly split into {len(lines)} lines: {lines}"
 
+    result = lines[0]
     assert 'pasó' in result and 'Nate' in result, \
         f"'pasó' and 'Nate' not found in result: {result}"
 
@@ -44,7 +43,7 @@ def test_pues_que_split():
         f"'pasó' and 'Nate' are {distance} chars apart (expected same sentence): {result}"
 
 
-def test_pues_que_split_with_context():
+def test_pues_que_split_with_context(tmp_path):
     """
     Test with realistic context from Episodio 190.
 
@@ -53,8 +52,7 @@ def test_pues_que_split_with_context():
     """
     raw_input = """Bueno, en este episodio vamos a seguir hablando de nuestra historia pero ya más sobre la historia de Spanish Land School para aquellos que han estado escuchando nuestro podcast por un tiempo saben que nosotros hemos estado haciendo una serie de episodios sobre toda nuestra historia desde que éramos niños hasta ahora así que hoy vamos a hablar de cómo inició Spanish Land School básicamente hablaremos de los dos primeros años de Spanish Land School y les contaremos los detalles pero si tú quieres escuchar los episodios anteriores puedes ir al episodio 147, 151, 156, 164, 170, 177 y 184 el episodio más reciente sobre esta serie fue el 184 donde hicimos el capítulo 7 y hoy vamos a hacer el capítulo 8 sí, nuestra historia es un poco más largo que pensaste, ¿cierto, Andrea? Pues es que dimos muchos detalles, quizás no deberíamos haber dado tantos sí, bueno, es que queremos que ustedes aprendan con nuestras historias y algunos tienen preguntas de quién somos o quiénes son las personas que están haciendo este podcast exacto, entonces si tienes curiosidad y quieres escuchar conversaciones naturales, pues puedes ir a escuchar esos episodios que acabé de nombrar bueno, entonces, en el episodio pasado, ¿en dónde quedamos? Nosotros nos casamos en Colombia y tuvimos una ceremonia religiosa allá luego fuimos una semana a México de luna de miel y luego fuimos a California donde los papás de Nate y pasamos allá la Navidad de ese año 2016 y en Estados Unidos fue donde nos casamos por lo legal así que hablemos de lo que pasó después en el año 2017 Pues, ¿qué pasó, Nate?"""
 
-    result = restore_punctuation(raw_input, language='es')
-    sentences = result.strip().split('\n')
+    sentences = transcript(raw_input, 'es', tmp_path, paragraphs=True)
 
     pues_sentence = None
     paso_sentence = None
@@ -82,9 +80,8 @@ def test_pues_que_split_with_context():
     ("Y, ¿cuándo vas a venir?", "Question after 'Y'"),
     ("Así que, ¿qué pasó después?", "Question after 'Así que'"),
 ])
-def test_similar_patterns(input_text, desc):
+def test_similar_patterns(input_text, desc, tmp_path):
     """Test similar patterns that should NOT be split."""
-    result = restore_punctuation(input_text, language='es')
-    lines = result.strip().split('\n')
+    lines = transcript(input_text, 'es', tmp_path, paragraphs=True)
     assert len(lines) == 1, \
         f"[{desc}] Input '{input_text}' was split into {len(lines)} lines: {lines}"

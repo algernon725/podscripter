@@ -11,7 +11,7 @@ Verifies that:
 import re
 
 import pytest
-from conftest import restore_punctuation, transcript
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -77,7 +77,7 @@ def _split_like_pipeline(processed_segment: str) -> list[str]:
     return sentences
 
 
-def test_domains_not_split():
+def test_domains_not_split(tmp_path):
     samples = [
         "Puedes ir a espanolistos.com de nuevo",
         "Visita example.net ahora mismo",
@@ -86,7 +86,7 @@ def test_domains_not_split():
         "Solamente debes ir a espanolistos.com y ahí descargas la transcripción y puedes escuchar y leer al mismo tiempo",
     ]
     for s in samples:
-        processed = restore_punctuation(s, 'es')
+        processed = transcript(s, 'es', tmp_path)
         out = _split_like_pipeline(processed)
         assert len(out) == 1
         joined = out[0]
@@ -95,13 +95,13 @@ def test_domains_not_split():
         assert ".Com" not in joined and ".Net" not in joined and ".Org" not in joined
 
 
-def test_ellipsis_not_split():
+def test_ellipsis_not_split(tmp_path):
     samples = [
         "De tener bancarrota… rota.",
         "De tener bancarrota... rota.",
     ]
     for s in samples:
-        processed = restore_punctuation(s, 'es')
+        processed = transcript(s, 'es', tmp_path)
         out = _split_like_pipeline(processed)
         assert len(out) == 1
         assert "bancarrota" in out[0]

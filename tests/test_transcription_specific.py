@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from conftest import restore_punctuation, transcript
+from conftest import transcript
 
 pytestmark = pytest.mark.core
 
@@ -18,8 +18,8 @@ def normalize(text: str) -> str:
     return t
 
 
-def test_no_exclamation_plus_period():
-    out = restore_punctuation("Hola a todos bienvenidos a Españolistos", "es")
+def test_no_exclamation_plus_period(tmp_path):
+    out = transcript("Hola a todos bienvenidos a Españolistos", "es", tmp_path)
     norm = normalize(out)
     assert "!." not in norm, f"Found forbidden sequence '!.': {norm}"
 
