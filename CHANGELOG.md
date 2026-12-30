@@ -189,7 +189,7 @@ Statements no longer end with a question mark or an exclamation mark that the sp
 - **Minor bump (0.18.0)**: a dependency and a documented Docker mount are removed and the image changes, as with spaCy in 0.15.0, even though the change also fixes a visible bug.
 - **Why the model was added**: in 2025-08 Whisper output reached the pipeline as long unpunctuated blocks, so questions needed a `?` from somewhere. That input hasn't been seen in over six months, and on it the model found nothing.
 
-## [0.17.3] - 2026-11-12
+## [0.17.3] - 2026-11-16
 
 Long sentences are no longer cut in the middle of a phrase when they need to be broken up. Breaks like "…a Tierra Grata porque." / "El problema era mucho más grande…" and "…las comunidades alrededor pero al principio." / "No era fácil…" now fall where the speaker actually finished a sentence: "…las comunidades alrededor." / "Pero al principio no era fácil…". This applies to every language, with or without speaker diarization, and the words in the transcript don't change.
 
@@ -1095,7 +1095,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - Removed duplicate "Detected X speakers with Y speaker changes" message from `podscripter.py` (kept the one in `speaker_diarization.py` which says "unique speakers")
   - Removed duplicate "Speaker word ranges contain X speaker changes" message from `punctuation_restorer.py` (kept the one in `podscripter.py`)
 
-## [0.6.0] - 2025-01-07
+## [0.6.0] - 2026-01-07
 
 ### Added
 - **Speaker-Aware Output Formatting**: Utterances from different speakers within the same sentence are now split into separate paragraphs
@@ -1159,7 +1159,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
 - In cases where diarization produces many short, alternating speaker segments, the output may contain short utterances on separate lines
 - Speaker information is preserved for potential future features (labels, coloring, etc.)
 
-## [0.5.2.3] - 2025-01-05
+## [0.5.2.3] - 2026-01-05
 
 ### Fixed
 - **Refined dominant speaker threshold to preserve middle utterances (Bug #3b)**
@@ -1172,7 +1172,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - **Implementation**: Check if minor speaker's time range is within first/last 10% of Whisper segment before applying 80% threshold
   - **Impact**: Preserves all legitimate speaker changes while filtering only edge misattributions
 
-## [0.5.2.2] - 2025-01-05
+## [0.5.2.2] - 2026-01-05
 
 ### Fixed
 - **Dominant speaker threshold for edge misattributions (Bug #3)**
@@ -1184,7 +1184,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - **Example**: Segment with 0.55s SPEAKER_02 + 2.84s SPEAKER_01 (83.8% dominant) → assigned entirely to SPEAKER_01
   - **Note**: This fix was too aggressive and refined in v0.5.2.3 to only apply at edges
 
-## [0.5.2.1] - 2025-01-05
+## [0.5.2.1] - 2026-01-05
 
 ### Fixed
 - **CRITICAL: Overlap duration threshold filtering valid speech (Bug #2)**
@@ -1194,7 +1194,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - **Fix**: Changed filter to check `overlap_duration < 0.3s` instead of `spk_duration < 0.5s`
   - **Example**: "Está bien." (SPEAKER_01) / "Bueno!" (SPEAKER_00) now properly split across lines
 
-## [0.5.2] - 2025-01-05
+## [0.5.2] - 2026-01-05
 
 ### Fixed
 - **CRITICAL: Speaker boundaries lost during conversion (Bug #1)**
@@ -1228,7 +1228,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - Identified "most overlap" assignment as the culprit
   - Implemented segment splitting solution
 
-## [0.5.1] - 2025-01-04
+## [0.5.1] - 2026-01-04
 
 ### Fixed
 - **Text normalization alignment in speaker boundary detection**
@@ -1246,7 +1246,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
 - These fixes were necessary but insufficient to fully resolve the speaker boundary bug
 - See v0.5.2 for the complete fix
 
-## [0.5.0] - 2025-01-04
+## [0.5.0] - 2026-01-04
 
 ### Added
 - **Unified `SentenceFormatter` class**: Consolidated all post-processing merge operations (domains, decimals, Spanish appositives, emphatic words) into single `sentence_formatter.py` module
@@ -1283,7 +1283,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
 - Speaker boundary checks are an opt-in safety feature that only activates when speaker data is available
 - All existing tests pass with same output (or better due to speaker boundary fixes)
 
-## [0.4.4] - 2025-01-03
+## [0.4.4] - 2026-01-03
 
 ### Fixed
 - **False domain merge in natural language (Critical)**: Fixed domain merge logic incorrectly merging sentences when word before period matched a TLD
@@ -1298,7 +1298,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - **Rationale**: Domain names in transcriptions are typically short standalone mentions (e.g., "Visit example.com") or capitalized (e.g., "Check out Google.Com"). Long natural language sentences ending with lowercase words are almost never domain names
   - **Tests**: Verified with Episodio212.mp3 - Andrea's "jugar." sentence and Nate's "Es que vamos..." sentence now correctly separated
 
-## [0.4.3] - 2025-01-02
+## [0.4.3] - 2026-01-02
 
 ### Fixed
 - **Missing periods after Whisper segments (Critical)**: Fixed periods being incorrectly removed when speaker changes occurred many words later
@@ -1320,7 +1320,7 @@ Completes the v0.12.0 follow-up list. Where v0.12.1 deleted code that never ran,
   - **Impact**: All diarization-enabled transcriptions now correctly separate different speakers even when one starts with a connector word
   - **Tests**: All 35 tests pass
 
-## [0.4.2] - 2025-01-01
+## [0.4.2] - 2026-01-01
 
 ### Fixed
 - **Speaker change separation (Critical)**: Fixed sentences from different speakers not being separated by blank lines
