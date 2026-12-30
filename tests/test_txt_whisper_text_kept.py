@@ -52,6 +52,12 @@ def test_word_after_leading_number(language, text, expected, tmp_path):
     assert transcript(text, language, tmp_path) == expected
 
 
+def test_decimals_kept(tmp_path):
+    text = ('Qué significa eso de que hay una alfabetización del 99.9% de la población. '
+            'También hablaremos de 121.73 kilómetros.')
+    assert transcript(text, 'es', tmp_path) == text
+
+
 @pytest.mark.parametrize('language,text', [
     ('en', 'Hello everyone, I came from New York City.'),   # was "Hello, everyone", "New, York"
     ('fr', 'Bonjour à tous. Où est-il ?'),                  # was "Bonjour, à tous", "est-t-il"

@@ -148,7 +148,7 @@ flowchart TD
 - **Punctuation and formatting** (`punctuation_restorer.py`)
   - `restore_punctuation(...)` → Uses `SentenceSplitter` for boundary decisions (v0.4.0+). This is the only entry point; it delegates to `_split_and_punctuate()`, which formats Spanish and otherwise only adds a missing terminal mark (the en/fr/de/pt formatting rules were removed in v0.20.0, #19).
   - **Centralized punctuation system**: `_should_add_terminal_punctuation()` with context-aware processing
-  - **Context types**: `STANDALONE_SEGMENT`, `SENTENCE_END`, `FRAGMENT`, `TRAILING`, `SPANISH_SPECIFIC`
+  - **Context types**: `STANDALONE_SEGMENT`, `SENTENCE_END`, `TRAILING`, `SPANISH_SPECIFIC`
   - Curated regex rules; a sentence keeps Whisper's terminal mark, one without a mark gets `.` (no question/exclamation guessing since v0.18.0, #34)
   - Language-specific formatting (Spanish only)
   - Comma spacing is Whisper's; nothing normalizes it (`_normalize_comma_spacing()` never reached the transcript and was removed in v0.21.0, #22)
@@ -162,9 +162,6 @@ flowchart TD
     - When a greeting precedes an inverted mark (`¿`/`¡`), add a comma only if absent to prevent duplicate commas
     - If a sentence begins with a greeting and contains an embedded Spanish question, do not add a leading `¿` at the start; keep only the embedded `¿ … ?`
   - Spanish appositive merge guard: only merge `..., de <Proper>. <Proper> ...` when the second fragment is just a location continuation (minimal trailing content). Prevents accidental merging when the next sentence contains additional clauses.
-  - Sentence assembly public helper:
-    - `assemble_sentences_from_processed(processed, language)` which performs ellipsis continuation, domain-aware splitting, and French short-connector merging
-  - Cross-segment carry of trailing fragments for French and Spanish
   - SRT/VTT normalization in CLI: reading-speed-based cue timing; INFO log summarizes trimmed cues
 
 ## Configuration
@@ -400,10 +397,8 @@ Caching:
 Threading through pipeline:
 - Diarization runs on media file before transcription (can be parallelized in future)
 - Speaker boundaries extracted via `_extract_speaker_boundaries(...)` as timestamps (seconds)
-- Timestamps converted to character positions via `_convert_speaker_timestamps_to_char_positions(...)` in `_assemble_sentences(...)`
-- Passed SEPARATELY to `restore_punctuation(..., whisper_boundaries=..., speaker_boundaries=...)`
-- Converted to word indices in `_split_and_punctuate()`
-- Full speaker segments converted to word ranges and passed as `speaker_word_segments` parameter
+- Boundary timestamps converted to character positions via `_convert_speaker_timestamps_to_char_positions(...)`, only for the raw debug dump
+- For splitting, `_assemble_sentences(...)` converts the full speaker segments to word ranges and passes them to `restore_punctuation(..., whisper_segments=..., speaker_segments=...)`
 - Checked with low threshold (1 word, v0.6.1) in `SentenceSplitter._should_end_sentence_here(..., speaker_word_boundaries=..., speaker_word_segments=...)`
 - Used for connector word continuity checks: "Is the same speaker continuing with 'Y'?"
 
@@ -427,7 +422,7 @@ Debugging:
 - **Solution**: When speaker segments are used:
   1. `restore_punctuation()` returns tuple `(text, sentences_list)` with pre-split sentences
   2. Spanish post-processing returns the pre-split list without re-splitting
-  3. `podscripter.py` uses pre-split sentences, skipping `assemble_sentences_from_processed()`
+  3. `podscripter.py` uses the pre-split sentences
   4. `_write_txt()` accepts `skip_resplit=True` to write sentences without final splitting
 - **Result**: Speaker-aware sentence boundaries are preserved through entire pipeline to file output
 

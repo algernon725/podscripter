@@ -49,6 +49,7 @@ from dataclasses import dataclass
 from sentence_splitter import Sentence, Utterance
 from domain_utils import SINGLE_TLDS_CONSERVATIVE
 from language_support import is_tailored
+from punctuation_restorer import _es_merge_appositive_location_breaks
 
 logger = logging.getLogger("podscripter.formatter")
 
@@ -588,13 +589,11 @@ class SentenceFormatter:
             return sentences
         
         try:
-            from punctuation_restorer import _es_merge_appositive_location_breaks as es_merge_appos
-            
             # Extract text for processing
             sentence_texts = [s.text if isinstance(s, Sentence) else s for s in sentences]
             
             # Call the existing helper function
-            result_texts = es_merge_appos(sentence_texts)
+            result_texts = _es_merge_appositive_location_breaks(sentence_texts)
             
             # Reconstruct Sentence objects
             # Note: This is a simplified approach - we're assuming the merge function

@@ -14,7 +14,6 @@ Actual: Split into "...177 y." and "184."
 import pytest
 
 from conftest import transcript
-from punctuation_restorer import assemble_sentences_from_processed
 
 pytestmark = pytest.mark.core
 
@@ -66,20 +65,3 @@ def test_mixed_content_after_number_list(tmp_path):
 
     assert "1, 2 y 3" in result or "1 2 y 3" in result, \
         f"Number list broken. Result: {result}"
-
-
-def test_sentence_assembly_number_list():
-    """Test that sentence assembly doesn't split number lists."""
-    restored = "Pero si tú quieres escuchar los episodios anteriores, puedes ir al episodio 147, 151, 156, 164, 170, 177 y 184."
-
-    sentences, trailing = assemble_sentences_from_processed(restored, 'es')
-
-    all_sents = sentences + ([trailing] if trailing else [])
-
-    standalone_184 = any(s.strip() in ["184.", "184"] for s in all_sents)
-    assert not standalone_184, \
-        f"Number list incorrectly split - 184 is standalone. Sentences: {all_sents}"
-
-    full_list_found = any("177 y 184" in s for s in all_sents)
-    assert full_list_found, \
-        f"Number list broken apart. Sentences: {all_sents}"

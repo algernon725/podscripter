@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.0] - 2026-12-30
+
+Internal cleanup: transcripts don't change. Removes a function and two parameters that the transcription pipeline doesn't use.
+
+### Removed
+- **`assemble_sentences_from_processed()`** (`punctuation_restorer.py`): nothing but tests has called it since 0.4.0 moved sentence splitting to `SentenceSplitter`. `_split_processed_segment()`, `_fr_merge_short_connector_breaks()` and `PunctuationContext.FRAGMENT`, which only it used, go too.
+- **The `whisper_boundaries` and `speaker_boundaries` parameters of `restore_punctuation()`**: deprecated in 0.4.0 and ignored. Code that imports `punctuation_restorer` and still passes them now gets a `TypeError`; pass `whisper_segments` and `speaker_segments` instead.
+
+### Developers
+- **`sentence_formatter.py`**: `_es_merge_appositive_location_breaks()` is imported at the top of the file. The import was inside a `try`, so if the function went missing, the Spanish ", de Santander. Colombia." merge would have stopped with only a log warning.
+- **Verified**: 145 transcripts rebuilt offline before and after: byte-identical.
+- **Minor bump (0.23.0)**: internal removal with no change in transcripts, as in 0.21.0.
+
+### Tests
+- Deleted `test_sentence_assembly_unit.py` and `test_sentence_assembly_number_list`, which only tested the removed function. The decimals sentence now runs on the transcript, in `test_txt_whisper_text_kept.py`.
+- New `test_spanish_appositive_merge` in `test_sentence_formatter.py`: the merge had no test.
+- Suite: **775 passed / 35 xfailed** (was 780 / 35).
+
 ## [0.22.0] - 2026-12-29
 
 Test cleanup: transcripts don't change. Tests that check output now check the transcript users get, instead of an internal string that is never written to the file.

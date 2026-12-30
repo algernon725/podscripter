@@ -221,6 +221,17 @@ def test_domain_merge_triple():
     assert "más información" in result[0], f"Expected remainder in: {result[0]}"
 
 
+def test_spanish_appositive_merge():
+    """", de Santander." + "Colombia." is one place; a full sentence after it is not."""
+    formatter = SentenceFormatter('es', speaker_segments=None)
+    result, _ = formatter.format(["Yo soy Andrea, de Santander.", "Colombia.", "Hola."])
+    assert _texts(result) == ["Yo soy Andrea, de Santander, Colombia.", "Hola."]
+
+    separate = ["Yo soy Andrea, de Santander.", "Colombia es mi país."]
+    result, _ = formatter.format(separate)
+    assert _texts(result) == separate
+
+
 def test_decimal_merge_basic():
     """Test basic decimal merge: '99.' + '9%' -> '99.9%'"""
     sentences = ["The accuracy is 99.", "9% de los casos"]
