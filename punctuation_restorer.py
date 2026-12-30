@@ -55,11 +55,7 @@ import logging
 from typing import Optional, List, Dict, Tuple
 from dataclasses import dataclass
 import warnings
-from domain_utils import (
-    mask_domains,
-    unmask_domains,
-    SINGLE_TLDS_CONSERVATIVE,
-)
+from domain_utils import SINGLE_TLDS_CONSERVATIVE
 from sentence_splitter import SentenceSplitter, Sentence
 from language_support import is_tailored
 
@@ -71,7 +67,6 @@ logger = logging.getLogger("podscripter.punctuation")
 
 __all__ = [
     "restore_punctuation",
-    "assemble_sentences_from_processed",
 ]
 
 """
@@ -223,127 +218,7 @@ def _normalize_initials_and_acronyms(text: str) -> str:
 
 # (Removed) emphatic repeat merging to simplify maintenance
 
-def _split_processed_segment(processed: str, language: str) -> tuple[list[str], str]:
-    """Split a single, punctuation-restored segment into sentences.
-
-    Preserves ellipses (… and ...), and avoids breaking inside domains (label.tld).
-    Returns (sentences, trailing_fragment_without_terminal_punct).
-    The trailing fragment should be carried into the next segment by the caller if desired.
-    """
-    # CRITICAL: Mask domains before splitting to prevent breaking them
-    # Use centralized domain masking that handles both simple and subdomain patterns
-    processed_masked = mask_domains(processed, use_exclusions=True, language=language)
-    
-    parts = re.split(r'(…|[.!?]+)', processed_masked)
-    sentences: list[str] = []
-    buffer = ""
-    idx = 0
-    while idx < len(parts):
-        chunk = parts[idx].strip() if idx < len(parts) else ""
-        punct = parts[idx + 1] if idx + 1 < len(parts) else ""
-
-        if chunk:
-            buffer = (buffer + " " + chunk).strip()
-
-        # Ellipses are not sentence boundaries; keep accumulating
-        if punct in ("...", "…"):
-            buffer += punct
-            idx += 2
-            continue
-
-        # Decimal number glue: prev ends with digits and next starts with digits (e.g., 99.9, 121.73)
-        # Heuristic: restrict to short numeric groups to avoid gluing years like 2019. 9 meses
-        if punct == '.':
-            next_chunk = parts[idx + 2] if idx + 2 < len(parts) else ""
-            prev_num_match = re.search(r"(\d{1,3})$", chunk)
-            next_frac_match = re.match(r"^(\d{1,3})(.*)$", next_chunk)
-            if prev_num_match and next_frac_match:
-                frac_digits = next_frac_match.group(1)
-                remainder_after_frac = next_frac_match.group(2)
-                # Glue: append '.' + fraction digits
-                buffer += '.' + frac_digits
-                # Leave remainder (e.g., '% de la población') for subsequent processing
-                parts[idx + 2] = remainder_after_frac
-                idx += 2
-                continue
-
-        # Note: Domain protection is now handled by masking at the start of this function
-
-        # Default: flush on terminal punctuation
-        if punct:
-            buffer += punct
-            cleaned = re.sub(r'^[",\s]+', '', buffer)
-            if cleaned:
-                # Use centralized punctuation logic
-                cleaned = _should_add_terminal_punctuation(cleaned, language, PunctuationContext.FRAGMENT)
-                sentences.append(cleaned)
-            buffer = ""
-            idx += 2
-            continue
-
-        # End without explicit punctuation → return trailing buffer to caller
-        if idx + 1 >= len(parts):
-            break
-        idx += 2
-
-    trailing = buffer.strip()
-    
-    # Unmask domains in sentences and trailing fragment
-    sentences = [unmask_domains(s) for s in sentences]
-    trailing = unmask_domains(trailing) if trailing else trailing
-    
-    return sentences, trailing
-
-
-def _fr_merge_short_connector_breaks(sentences: list[str]) -> list[str]:
-    """Merge French sentences that were split after short function words (e.g., 'au.', 'de.', 'et.').
-
-    Also normalizes stray sequences like ",." to "," before merging.
-    """
-    if not sentences:
-        return sentences
-    short_connectors = {
-        'a', 'à', 'au', 'aux', 'de', 'du', 'des', 'la', 'le', 'les', 'un', 'une',
-        'en', 'et', 'ou', 'mais', 'pour', 'sur', 'sous', 'chez', 'dans', 'par',
-        'avec', 'sans', 'vers', 'selon', 'contre', 'entre', 'après', 'avant',
-        'depuis', 'pendant', "jusqu'", 'jusque'
-    }
-    merged: list[str] = []
-    for s in sentences:
-        if merged:
-            prev = merged[-1]
-            # Normalize stray ",."
-            prev_norm = re.sub(r',\s*\.', ',', prev)
-            if prev_norm != prev:
-                prev = prev_norm
-            m = re.search(r'(\b[\w\u00C0-\u017F]+)\.$', prev)
-            if m:
-                last_word = m.group(1).lower()
-                cur_trim = s.lstrip()
-                if last_word in short_connectors and cur_trim:
-                    cur_cont = cur_trim[0].lower() + cur_trim[1:]
-                    merged[-1] = prev[:m.start(1)] + m.group(1) + ' ' + cur_cont
-                    continue
-        merged.append(s)
-    return merged
-
-
-def assemble_sentences_from_processed(processed: str, language: str) -> tuple[list[str], str]:
-    """
-    Public helper to split a single processed segment into sentences with
-    language-specific post-processing.
-
-    Returns (sentences, trailing_fragment).
-    """
-    sentences, trailing = _split_processed_segment(processed, language)
-    lang = (language or '').lower()
-    if lang == 'fr' and sentences:
-        sentences = _fr_merge_short_connector_breaks(sentences)
-    if lang == 'es' and sentences:
-        sentences = _es_merge_appositive_location_breaks(sentences)
-    return sentences, trailing
-
-# --- Spanish helper utilities (pure refactors of existing logic) ---
+# Used by SentenceFormatter._merge_spanish_appositives()
 def _es_merge_appositive_location_breaks(sentences: list[str]) -> list[str]:
     """Merge splits across appositive location chains: ", de <Proper>. <Proper> …" -> ", de <Proper>, <Proper> …".
 
@@ -599,7 +474,7 @@ def _violates_grammatical_rules(current_word: str, next_word: str, language: str
     return False
 
 
-def restore_punctuation(text: str, language: str = 'en', whisper_segments: list[dict] | None = None, speaker_segments: list[dict] | None = None, whisper_boundaries: list[int] | None = None, speaker_boundaries: list[int] | None = None) -> tuple[str, list[Sentence] | None]:
+def restore_punctuation(text: str, language: str = 'en', whisper_segments: list[dict] | None = None, speaker_segments: list[dict] | None = None) -> tuple[str, list[Sentence] | None]:
     """
     Split transcribed text into sentences and give each one terminal punctuation.
 
@@ -611,10 +486,6 @@ def restore_punctuation(text: str, language: str = 'en', whisper_segments: list[
         speaker_segments (list[dict] | None): Optional list of speaker segments with
             'start_word', 'end_word', and 'speaker' fields. Used to detect when the
             same speaker continues speaking.
-        whisper_boundaries (list[int] | None): DEPRECATED - Use whisper_segments instead.
-            Optional list of character positions where Whisper segments end.
-        speaker_boundaries (list[int] | None): DEPRECATED - Use speaker_segments instead.
-            Optional list of character positions where speakers change.
 
     Returns:
         tuple[str, list[str] | None]: A tuple of (processed_text, sentences_list).
@@ -949,7 +820,6 @@ class PunctuationContext:
     """Context types for different punctuation scenarios."""
     STANDALONE_SEGMENT = "standalone_segment"      # Single segment from Whisper  
     SENTENCE_END = "sentence_end"                  # End of a complete sentence
-    FRAGMENT = "fragment"                          # Partial sentence fragment
     TRAILING = "trailing"                          # Trailing fragment to carry forward
     SPANISH_SPECIFIC = "spanish_specific"          # Spanish-specific formatting context
 

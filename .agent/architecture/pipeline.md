@@ -108,15 +108,14 @@ Architectural separation: `SentenceSplitter` = boundaries; `SentenceFormatter` =
 
 ## Formatting responsibilities (punctuation_restorer.py)
 
-- Ellipsis continuation and domain-aware splitting are exposed via `assemble_sentences_from_processed(processed, language)` (public API).
 - Comma spacing stays as Whisper wrote it (v0.21.0, #22).
-- Private helpers: `_normalize_initials_and_acronyms`, `_fr_merge_short_connector_breaks`, and others.
+- Private helpers: `_normalize_initials_and_acronyms`, `_es_merge_appositive_location_breaks` (called by `SentenceFormatter`), and others.
 - SRT/VTT normalization: reading-speed-based cue timing to prevent lingering in silences (defaults: cps=15.0, min=2.0s, max=5.0s, gap=0.25s).
 
 ### Centralized punctuation system
 
 - `_should_add_terminal_punctuation()` — single centralized function for all period/punctuation insertion decisions (strips trailing `,;: ` before adding terminal marks). For generic (non-tailored) languages it delegates to `_ensure_generic_terminal()`: append `.` only when no terminal of any script is present (`。？؟।;…`), with no question/continuation logic.
-- `PunctuationContext` — context-aware rules: `STANDALONE_SEGMENT`, `SENTENCE_END`, `FRAGMENT`, `TRAILING`, `SPANISH_SPECIFIC`.
+- `PunctuationContext` — context-aware rules: `STANDALONE_SEGMENT`, `SENTENCE_END`, `TRAILING`, `SPANISH_SPECIFIC`.
 - Benefit: single source of truth; prevents bugs like "Ve a" -> "Ve a.".
 
 ### Formatting internals (centralized constants and helpers)
@@ -124,7 +123,7 @@ Architectural separation: `SentenceSplitter` = boundaries; `SentenceFormatter` =
 - Centralized thresholds/configs: `LanguageConfig` via `_get_language_config(language)` and `_get_language_thresholds(language)` (a base dict plus per-language overrides; `es` and `pt` share the Romance split profile) control the splitting thresholds (`min_total_words_no_split`, `min_chunk_before_split`, `min_chunk_inside_question`, `min_chunk_capital_break`, `min_chunk_semantic_break`, `semantic_whisper_lookahead`, `semantic_lookback_min_words`).
 - Spanish formatting is inline in the `if language == 'es':` branch of `_split_and_punctuate()`: per-sentence capitalization (domain-guarded), terminal punctuation via `_should_add_terminal_punctuation(..., SPANISH_SPECIFIC)`, opening-`¿` insertion. All of it is per sentence: formatting applied after the sentences are joined never reaches the transcript (#19, #22). The standalone `_es_*` helpers and `_spanish_cleanup_postprocess()` were deleted in v0.12.1 — they had been unreachable since v0.6.0.
 - Every other language keeps Whisper's text, plus a terminal mark where one is missing. The en/fr/de/pt comma, hyphenation and capitalization rules were removed in v0.20.0 (#19): they never reached the transcript and broke correct text.
-- Shared utilities: `_collapse_terminal_run(run)` (one mark, ellipses kept), `assemble_sentences_from_processed(processed, language)`.
+- Shared utility: `_collapse_terminal_run(run)` (one mark, ellipses kept).
 - Public API hygiene: public functions are type-annotated. `punctuation_restorer.py` is import-only (no `__main__`). Legacy `format_spanish_text` was removed.
 - No proper-noun capitalization pass: names and places keep Whisper's casing. The spaCy pass was removed in v0.15.0; since v0.4.0 its output had only reached `restore_punctuation()`'s returned string, which the TXT writer does not use.
 - Tuning guidance: prefer editing constants/thresholds over changing logic; avoid one-off hacks; after any change run `pytest` inside Docker with model caches mounted.
