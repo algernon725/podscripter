@@ -158,6 +158,7 @@ Minimum word thresholds (in `SentenceSplitter._should_end_sentence_here`, `sente
 
 Module structure (`speaker_diarization.py`):
 - `diarize_audio(...)` — main entry point, returns `DiarizationResult`.
+- `_share_repeated_audio(...)` — replaces the embedding model's `forward` so repeated audio windows run once.
 - `_extract_speaker_boundaries(...)` — extracts timestamps where speakers change; returns filtered boundaries and detailed `BoundaryInfo`.
 - `_convert_speaker_timestamps_to_char_positions(...)` — seconds -> character positions (in `podscripter.py`).
 - `write_diarization_dump(...)` — debug dump (raw segments, boundary analysis, merge details).
@@ -169,6 +170,6 @@ Env vars: `HF_TOKEN` (alternative to `--hf-token`); precedence CLI flag > enviro
 
 Error handling: `DiarizationError` raised on failure; gracefully degrades (logs warning, continues without speaker boundaries); tip suggests `--hf-token`/`HF_TOKEN` for first-time use.
 
-Performance: on the CPU, diarization can take longer than transcription (10 minutes of audio on a Ryzen 5 9600X: 180 s against 77 s for Whisper `medium`), nearly all of it in the speaker embedding model. CPU by default; GPU via `--diarization-device cuda` or `diarization_device="cuda"`, which leaves Whisper's device alone. On AMD the segmentation model stays on the CPU (`_move_pipeline_to_gpu()`).
+Performance: about 35 s per 5 minutes of audio on a Ryzen 5 9600X (84 s before v0.24.1), nearly all of it in the speaker embedding model. `_share_repeated_audio()` runs that model once per 10 s window; pyannote itself repeats it for each possible speaker. CPU by default; GPU via `--diarization-device cuda` or `diarization_device="cuda"`, which leaves Whisper's device alone. On AMD the segmentation model stays on the CPU (`_move_pipeline_to_gpu()`).
 
 CLI flags: see [CLI spec](cli-spec.md) (`--enable-diarization`, `--min-speakers`, `--max-speakers`, `--hf-token`, `--dump-diarization`).

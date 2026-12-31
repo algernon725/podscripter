@@ -74,6 +74,37 @@ class DiarizationError(Exception):
     pass
 
 
+def _share_repeated_audio(embedding_model) -> None:
+    """
+    Run the speaker embedding model once per audio window instead of once per speaker.
+
+    pyannote 4.0.4 sends each 10 s window to the model once for every possible speaker
+    (three times): the same audio with a different speaker mask. Only the last, cheap step
+    uses the mask, so the repeats are the bulk of diarization's CPU time. Repeats are always
+    next to each other in a batch, so comparing neighbors finds them.
+
+    Args:
+        embedding_model: pyannote's WeSpeaker model; its `forward` is replaced in place
+    """
+    original_forward = embedding_model.forward
+
+    def forward(waveforms, weights=None):
+        import torch
+
+        if weights is None:
+            return original_forward(waveforms)
+        unique = [0]  # rows whose audio differs from the row before
+        source = [0]  # for each row, its position in `unique`
+        for row in range(1, len(waveforms)):
+            if not torch.equal(waveforms[row], waveforms[row - 1]):
+                unique.append(row)
+            source.append(len(unique) - 1)
+        frames = embedding_model.forward_frames(waveforms[unique])
+        return embedding_model.forward_embedding(frames[source], weights=weights)
+
+    embedding_model.forward = forward
+
+
 def _load_pipeline(token: Optional[str]):
     """Load the pre-trained pyannote pipeline (pyannote.audio 4.x, community-1) on the CPU."""
     from pyannote.audio import Pipeline
@@ -84,6 +115,8 @@ def _load_pipeline(token: Optional[str]):
             "Failed to load diarization pipeline "
             f"'{DIARIZATION_MODEL_ID}' (check token/model access)"
         )
+    # Private attribute: re-check when changing the pyannote.audio==4.0.4 pin.
+    _share_repeated_audio(pipeline._embedding.model_)
     return pipeline
 
 

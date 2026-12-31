@@ -56,6 +56,10 @@ Three 5-minute clips (episodes 311, 314 and 318), measured with `tests/benchmark
 
 Not measured yet: a full episode from start to finish.
 
-### Repeated work in pyannote
+These numbers are from before v0.24.1, on both sides.
 
-pyannote 4.0.4 runs the embedding model three times on each 10-second window, once per possible speaker, with the same audio and a different speaker mask. A prototype that runs the shared part once took 11.8 s instead of 34.9 s **on the CPU** (one 2-minute clip), with identical segments. It is not in this branch's code, and it has not been timed on the GPU.
+### After the v0.24.1 CPU fix
+
+pyannote 4.0.4 runs the embedding model three times on each 10-second window, once per possible speaker. Since v0.24.1, podscripter runs the shared part once (`_share_repeated_audio()`), and this branch now includes that. On the same three clips the CPU takes 36.0, 34.2 and 35.2 s, with identical segments. Against those times, the GPU results above are only about a 1.9x speedup.
+
+The GPU has not been timed with the fix yet.

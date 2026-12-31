@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.1] - 2026-12-31
+
+Speaker detection (`--enable-diarization`) is about 2.4 times faster on the CPU, with the same speakers and the same speaker changes.
+
+### Fixed
+- **Slow speaker detection**: it analyzed every stretch of audio three times. Five minutes of audio now takes about 35 s instead of 84 s on a Ryzen 5 9600X. A 32-minute episode takes about 3 min 20 s.
+
+### Developers
+- **Cause**: pyannote 4.0.4 runs its speaker embedding model on each 10 s window once per possible speaker (three), with the same audio and a different speaker mask. That model was 31.1 of 31.7 s of diarization on a 2-minute clip, and only its last, cheap step uses the mask.
+- **Fix**: `_share_repeated_audio()` (`speaker_diarization.py`) replaces the embedding model's `forward`. It runs `forward_frames()` once per distinct window, then `forward_embedding()` once per speaker mask. It reaches the model through the private `pipeline._embedding.model_`, so re-check it when changing the `pyannote.audio==4.0.4` pin.
+- **Verified**: six full Spanish episodes (1,917 speaker segments) give identical segments, down to the speaker labels. Four were compared with 0.24.0 run on the same audio, and two with dumps saved by an earlier release.
+- **Patch bump (0.24.1)**: fixes a user-visible slowdown; transcripts don't change.
+
+### Tests
+- New `test_diarization_shared_audio.py`: pyannote's real model class, with random weights, gives the same embeddings with one pass per window. It also catches a pyannote upgrade that changes the methods the fix relies on.
+- Suite: **749 passed / 35 xfailed** (was 748 / 35).
+
 ## [0.24.0] - 2026-12-31
 
 Internal cleanup: transcripts don't change. Removes about 400 lines that only tests used, or that nothing used.
