@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.1] - 2026-12-31
+
+Spanish transcripts no longer join separate sentences that happen to look like a place name, or replies from two different speakers.
+
+### Fixed
+- **One-word replies joined to the sentence before (Spanish)**: when a sentence ended in ", de" plus a name, a one-word sentence after it was added to it, even when someone else said it. "…fue el Quijote, de Cervantes." followed by "Exacto." became "…fue el Quijote, de Cervantes, Exacto." They now stay separate.
+- **"No." from two speakers joined into "No, no." (Spanish, with speaker detection)**: this could happen when one person said "No." (or "Sí.") and another answered with the same word. Each reply now keeps its own paragraph.
+
+### Developers
+- **Cause**: a rule meant to join ", de Santander." and "Colombia." into one sentence. It accepted any capitalized word as a place and didn't check the speaker. To rebuild its list it also replaced each sentence with the first one that had the same text, speaker included, so the "No, no, no" merge could see two speakers as one.
+- **Removed, not narrowed**: `SentenceFormatter._merge_spanish_appositives()` (`sentence_formatter.py`) and `_es_merge_appositive_location_breaks()` (`punctuation_restorer.py`). The rule made no joins in 11 real episodes, because Whisper already writes "de Santander, Colombia" with the comma.
+- **Trade-off**: if Whisper ever writes "de Santander. Colombia.", it stays two sentences.
+- **Verified**: 22 transcripts rebuilt offline before and after (11 Spanish episodes, with and without speakers): byte-identical.
+- **Patch bump (0.23.1)**: fixes a user-visible bug.
+
+### Tests
+- New `test_one_word_reply_after_de_name_stays_separate` in `test_sentence_formatter.py`: two cases on the real transcript, with two speakers. Both fail on 0.23.0.
+- Deleted `test_spanish_appositive_merge`, which tested the removed rule.
+- Suite: **776 passed / 35 xfailed** (was 775 / 35).
+
 ## [0.23.0] - 2026-12-30
 
 Internal cleanup: transcripts don't change. Removes a function and two parameters that the transcription pipeline doesn't use.

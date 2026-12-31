@@ -79,7 +79,7 @@ Public API: `transcribe(...)` returns a structured result with keys `segments`, 
 
 ## Post-processing formatting (SentenceFormatter)
 
-`SentenceFormatter` (v0.5.0+) is the unified class for all post-processing merge operations, consolidating domain, decimal, appositive, and emphatic word merges in one location.
+`SentenceFormatter` (v0.5.0+) is the unified class for all post-processing merge operations, consolidating domain, decimal, and emphatic word merges in one location.
 
 - Speaker-aware merge decisions: NEVER merges different speakers.
 - Merge provenance tracking via the `MergeMetadata` dataclass for debugging.
@@ -101,7 +101,6 @@ formatted_sentences, merge_metadata = formatter.format(sentences)
 Merge types:
 - Domain merges: "example." + "com" -> "example.com" (with natural-language guards).
 - Decimal merges: "99." + "9%" -> "99.9%".
-- Spanish appositive merges: ", de Texas. Estados Unidos" -> ", de Texas, Estados Unidos".
 - Emphatic word merges: "No. No. No." -> "No, no, no." (ES/FR/DE).
 
 Architectural separation: `SentenceSplitter` = boundaries; `SentenceFormatter` = formatting. `SentenceFormatter.format()` runs BEFORE `_sanitize_sentence_output()` (in `podscripter.py`) to keep word-count alignment.
@@ -109,7 +108,7 @@ Architectural separation: `SentenceSplitter` = boundaries; `SentenceFormatter` =
 ## Formatting responsibilities (punctuation_restorer.py)
 
 - Comma spacing stays as Whisper wrote it (v0.21.0, #22).
-- Private helpers: `_normalize_initials_and_acronyms`, `_es_merge_appositive_location_breaks` (called by `SentenceFormatter`), and others.
+- Private helpers: `_normalize_initials_and_acronyms` and others.
 - SRT/VTT normalization: reading-speed-based cue timing to prevent lingering in silences (defaults: cps=15.0, min=2.0s, max=5.0s, gap=0.25s).
 
 ### Centralized punctuation system
