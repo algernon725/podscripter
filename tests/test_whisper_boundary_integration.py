@@ -5,11 +5,8 @@ This test validates that Whisper segment boundaries are used as hints
 for sentence breaks while still respecting grammatical rules.
 """
 from conftest import transcript
-from punctuation_restorer import (
-    _extract_segment_boundaries,
-    _char_positions_to_word_indices,
-    _violates_grammatical_rules,
-)
+from punctuation_restorer import _extract_segment_boundaries, _get_language_config
+from sentence_splitter import SentenceSplitter
 import pytest
 
 pytestmark = pytest.mark.core
@@ -32,15 +29,9 @@ def test_extract_segment_boundaries():
     assert boundaries[2] == 42, f"Expected boundary[2]=42, got {boundaries[2]}"
 
 
-def test_char_positions_to_word_indices():
-    """Test conversion of character positions to word indices."""
-    text = "Hello world this is a test sentence"
-    char_positions = [11, 26]
-
-    word_indices = _char_positions_to_word_indices(text, char_positions)
-
-    assert 1 in word_indices, f"Expected word index 1 in {word_indices}"
-    assert 5 in word_indices, f"Expected word index 5 in {word_indices}"
+def _violates_grammatical_rules(current_word, next_word, language):
+    splitter = SentenceSplitter(language, _get_language_config(language))
+    return splitter._violates_grammatical_rules(current_word, next_word)
 
 
 def test_violates_grammatical_rules_conjunctions():

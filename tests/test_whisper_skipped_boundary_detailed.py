@@ -43,8 +43,7 @@ def test_same_speaker_no_boundary():
     sentences, metadata = splitter.split(
         text,
         whisper_segments=whisper_segments,
-        speaker_segments=speaker_segments,
-        mode='semantic'
+        speaker_segments=speaker_segments
     )
 
     assert len(sentences) >= 1, "Expected at least one sentence"

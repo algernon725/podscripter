@@ -12,10 +12,8 @@ import pytest
 
 from speaker_diarization import (
     _extract_speaker_boundaries,
-    _merge_boundaries,
     SpeakerSegment,
     MIN_SPEAKER_SEGMENT_SEC,
-    SPEAKER_BOUNDARY_EPSILON_SEC,
 )
 
 pytestmark = pytest.mark.core
@@ -86,97 +84,3 @@ class TestExtractSpeakerBoundaries(unittest.TestCase):
         ]
         boundaries, details = _extract_speaker_boundaries(segments)
         self.assertEqual(boundaries, [10.0])
-
-
-class TestMergeBoundaries(unittest.TestCase):
-    """Test merging of Whisper and speaker boundaries."""
-    
-    def test_both_none(self):
-        """Both None should return empty list."""
-        result = _merge_boundaries(None, None)
-        self.assertEqual(result, [])
-    
-    def test_whisper_only(self):
-        """Only Whisper boundaries should be returned sorted."""
-        whisper = [15.0, 5.0, 10.0]
-        result = _merge_boundaries(whisper, None)
-        self.assertEqual(result, [5.0, 10.0, 15.0])
-    
-    def test_speaker_only(self):
-        """Only speaker boundaries should be returned sorted."""
-        speaker = [20.0, 10.0, 30.0]
-        result = _merge_boundaries(None, speaker)
-        self.assertEqual(result, [10.0, 20.0, 30.0])
-    
-    def test_no_overlap_merge(self):
-        """Non-overlapping boundaries should all be included."""
-        whisper = [5.0, 15.0, 25.0]
-        speaker = [10.0, 20.0, 30.0]
-        result = _merge_boundaries(whisper, speaker)
-        self.assertEqual(result, [5.0, 10.0, 15.0, 20.0, 25.0, 30.0])
-    
-    def test_deduplication_within_epsilon(self):
-        """Boundaries within epsilon should be deduplicated."""
-        # Default epsilon is 1.0 second
-        whisper = [10.0, 20.0]
-        speaker = [10.5, 20.8]  # Within 1s of whisper boundaries
-        result = _merge_boundaries(whisper, speaker, epsilon=1.0)
-        # Should keep only the first in each cluster
-        self.assertEqual(result, [10.0, 20.0])
-    
-    def test_deduplication_keeps_first(self):
-        """Deduplication should keep first boundary in cluster."""
-        whisper = [10.5]
-        speaker = [10.0]  # Speaker comes first when sorted
-        result = _merge_boundaries(whisper, speaker, epsilon=1.0)
-        # Should keep 10.0 (speaker) as it comes first
-        self.assertEqual(result, [10.0])
-    
-    def test_custom_epsilon(self):
-        """Custom epsilon should be respected."""
-        whisper = [10.0]
-        speaker = [10.3]  # 0.3s apart
-        # With epsilon=0.5, should deduplicate
-        result1 = _merge_boundaries(whisper, speaker, epsilon=0.5)
-        self.assertEqual(result1, [10.0])
-        # With epsilon=0.2, should keep both
-        result2 = _merge_boundaries(whisper, speaker, epsilon=0.2)
-        self.assertEqual(result2, [10.0, 10.3])
-    
-    def test_multiple_clusters(self):
-        """Multiple boundary clusters should each be deduplicated."""
-        whisper = [5.0, 5.3, 15.0, 15.5]
-        speaker = [5.2, 15.4]
-        result = _merge_boundaries(whisper, speaker, epsilon=1.0)
-        # Each cluster should reduce to one boundary
-        self.assertEqual(len(result), 2)
-        self.assertIn(5.0, result)  # First of first cluster
-        self.assertIn(15.0, result)  # First of second cluster
-    
-    def test_empty_boundaries(self):
-        """Empty boundary lists should be handled."""
-        result = _merge_boundaries([], [])
-        self.assertEqual(result, [])
-
-
-class TestBoundaryPriority(unittest.TestCase):
-    """Test that speaker boundaries have higher priority in merging."""
-    
-    def test_speaker_priority_when_close(self):
-        """When boundaries are close, first one (sorted) is kept."""
-        # This tests the implicit priority through deduplication
-        whisper = [10.0]
-        speaker = [10.2]  # Very close to whisper
-        result = _merge_boundaries(whisper, speaker, epsilon=0.5)
-        # Should keep only one, and it should be the first when sorted
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0], 10.0)
-    
-    def test_both_boundaries_far_apart(self):
-        """When boundaries are far apart, both should be kept."""
-        whisper = [10.0]
-        speaker = [15.0]  # Far from whisper
-        result = _merge_boundaries(whisper, speaker, epsilon=1.0)
-        self.assertEqual(result, [10.0, 15.0])
-
-

@@ -24,7 +24,7 @@ SOFTWARE.
 """
 
 """
-Unified sentence splitting module with punctuation provenance tracking.
+Unified sentence splitting module.
 
 This module consolidates all sentence splitting logic that was previously
 scattered across multiple locations:
@@ -35,7 +35,6 @@ scattered across multiple locations:
 
 Benefits:
 - Single source of truth for all splitting decisions
-- Tracks punctuation provenance (Whisper vs our logic)
 - Coordinates speaker context with punctuation decisions
 - Enables comprehensive debugging
 - Solves period-before-same-speaker-connector bug
@@ -87,20 +86,8 @@ class Sentence:
         return self.speaker
 
 
-@dataclass
-class SentenceMetadata:
-    """Metadata about how a sentence was split."""
-    split_reason: str  # 'speaker_change', 'whisper_boundary', 'semantic', 'grammatical'
-    confidence: float  # For semantic splits
-    start_word: int
-    end_word: int
-    speaker: Optional[str]
-    whisper_period_removed: bool  # Track if we removed Whisper period
-    whisper_period_preserved: bool  # Track if we kept Whisper period
-
-
 class SentenceSplitter:
-    """Unified sentence splitting with punctuation provenance tracking."""
+    """Unified sentence splitting."""
     
     # The three word pools below are keyed by language and resolved onto the
     # instance in __init__ as self.CONNECTOR_WORDS / self.COORDINATING_CONJUNCTIONS
@@ -400,9 +387,7 @@ class SentenceSplitter:
 
 
         # Metadata tracking for debugging
-        self.split_metadata: List[SentenceMetadata] = []
         self.removed_periods: List[Dict] = []
-        self.added_periods: List[Dict] = []
         self.skipped_whisper_boundaries: Set[int] = set()  # Track skipped Whisper word boundaries
         self.speaker_word_segments: Optional[List[Dict]] = None  # Speaker segments in word ranges
         # Set by _should_end_sentence_here() when the PRIORITY 5 semantic check made the split,
@@ -416,8 +401,7 @@ class SentenceSplitter:
         self,
         text: str,
         whisper_segments: Optional[List[Dict]] = None,
-        speaker_segments: Optional[List[Dict]] = None,
-        mode: str = 'semantic'
+        speaker_segments: Optional[List[Dict]] = None
     ) -> Tuple[List[Sentence], Dict]:
         """
         Single entry point for all sentence splitting.
@@ -426,25 +410,17 @@ class SentenceSplitter:
             text: Raw text with Whisper-added punctuation
             whisper_segments: Whisper segment boundaries with metadata
             speaker_segments: Speaker change segments with labels
-            mode: 'semantic', 'punctuation', 'hybrid', or 'preserve'
         
         Returns:
             (sentences, metadata) where metadata includes:
-              - split_reasons: list of why each split was made
               - removed_periods: list of Whisper periods that were removed
-              - added_periods: list of periods we added
         """
         # Reset metadata
-        self.split_metadata = []
         self.removed_periods = []
-        self.added_periods = []
         self.skipped_whisper_boundaries = set()
         self._semantic_lookback_ends = set()
 
-        # 1. Parse and track Whisper punctuation
-        whisper_periods = self._extract_whisper_punctuation(text, whisper_segments)
-        
-        # 2. Convert boundaries to word indices
+        # 1. Convert boundaries to word indices
         whisper_word_boundaries = self._drop_continuation_boundaries(
             self._convert_segments_to_word_boundaries(whisper_segments, text), text
         )
@@ -473,70 +449,26 @@ class SentenceSplitter:
         else:
             self.logger.warning("NO speaker boundaries detected despite speaker_segments being provided!")
         
-        # 3. Evaluate boundaries with full context
+        # 2. Evaluate boundaries with full context
         sentences = self._evaluate_boundaries(
             text, 
             whisper_word_boundaries,
             speaker_word_boundaries,
-            speaker_word_segments,
-            whisper_periods,
-            mode
+            speaker_word_segments
         )
         
-        # 4. Manage Whisper punctuation intelligently
+        # 3. Manage Whisper punctuation intelligently
         # This SOLVES the period-before-same-speaker-connector bug
         sentences = self._process_whisper_punctuation(
             sentences,
-            whisper_periods,
             speaker_word_segments,
             text
         )
         
-        # 5. Generate metadata
+        # 4. Generate metadata
         metadata = self._build_metadata()
         
         return sentences, metadata
-    
-    def _extract_whisper_punctuation(
-        self,
-        text: str,
-        whisper_segments: Optional[List[Dict]]
-    ) -> Dict[int, str]:
-        """
-        Track which periods/punctuation came from Whisper segment ends.
-        
-        Args:
-            text: The full text
-            whisper_segments: List of Whisper segments with 'text', 'start', 'end' fields
-        
-        Returns:
-            Dict mapping character positions to punctuation type
-        """
-        whisper_periods = {}
-        
-        if not whisper_segments:
-            return whisper_periods
-        
-        # Build character position mapping
-        char_pos = 0
-        for seg in whisper_segments:
-            seg_text = seg.get('text', '').strip()
-            if not seg_text:
-                continue
-            
-            # Calculate where this segment ends in the full text
-            seg_end_char = char_pos + len(seg_text)
-            
-            # Check if segment ends with terminal punctuation
-            if seg_text.rstrip().endswith(('.', '!', '?')):
-                punctuation = seg_text.rstrip()[-1]
-                whisper_periods[seg_end_char - 1] = punctuation
-                self.logger.debug(f"Whisper period tracked: char {seg_end_char - 1} = '{punctuation}'")
-            
-            # Move position forward (segment text + space)
-            char_pos += len(seg_text) + 1
-        
-        return whisper_periods
     
     def _convert_segments_to_word_boundaries(
         self,
@@ -805,9 +737,7 @@ class SentenceSplitter:
         text: str,
         whisper_word_boundaries: Optional[Set[int]],
         speaker_word_boundaries: Optional[Set[int]],
-        speaker_word_segments: Optional[List[Dict]],
-        whisper_periods: Dict[int, str],
-        mode: str
+        speaker_word_segments: Optional[List[Dict]]
     ) -> List[Sentence]:
         """
         Unified boundary evaluation (consolidates _should_end_sentence_here logic).
@@ -820,8 +750,6 @@ class SentenceSplitter:
             whisper_word_boundaries: Set of word indices where Whisper segments end
             speaker_word_boundaries: Set of word indices where speakers change
             speaker_word_segments: List of speaker segments with word ranges
-            whisper_periods: Dict of Whisper-added punctuation positions
-            mode: Splitting mode
         
         Returns:
             List of sentences
@@ -1853,7 +1781,6 @@ class SentenceSplitter:
     def _process_whisper_punctuation(
         self,
         sentences: List[Sentence],  # Now accepts Sentence objects
-        whisper_periods: Dict[int, str],
         speaker_word_segments: Optional[List[Dict]],
         original_text: str
     ) -> List[Sentence]:
@@ -1864,7 +1791,6 @@ class SentenceSplitter:
         
         Args:
             sentences: List of sentences
-            whisper_periods: Dict of Whisper punctuation positions
             speaker_word_segments: Speaker segments for continuity checks
             original_text: The original text for word mapping
         
@@ -1997,11 +1923,8 @@ class SentenceSplitter:
         Build metadata about the splitting process.
         
         Returns:
-            Dict with split_metadata, removed_periods, added_periods
+            Dict with removed_periods
         """
         return {
-            'split_metadata': self.split_metadata,
             'removed_periods': self.removed_periods,
-            'added_periods': self.added_periods,
         }
-

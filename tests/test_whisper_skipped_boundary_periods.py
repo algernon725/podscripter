@@ -45,8 +45,7 @@ def test_whisper_period_with_connector_removed():
     sentences, metadata = splitter.split(
         text,
         whisper_segments=whisper_segments,
-        speaker_segments=speaker_segments,
-        mode='semantic'
+        speaker_segments=speaker_segments
     )
 
     assert len(sentences) == 1, (

@@ -50,12 +50,7 @@ logger = logging.getLogger("podscripter")
 DEFAULT_DIARIZATION_DEVICE = "cpu"
 DIARIZATION_MODEL_ID = "pyannote/speaker-diarization-community-1"
 DIARIZATION_SAMPLE_RATE = 16000  # pyannote's model rate, so the pipeline never resamples
-SPEAKER_BOUNDARY_EPSILON_SEC = 1.0  # Merge boundaries within 1 second
 MIN_SPEAKER_SEGMENT_SEC = 0.5  # Ignore very short speaker segments (< 0.5s likely noise)
-
-# Priority weights for boundary merging
-SPEAKER_BOUNDARY_PRIORITY = 10
-WHISPER_BOUNDARY_PRIORITY = 5
 
 
 class SpeakerSegment(TypedDict):
@@ -262,61 +257,6 @@ def _extract_speaker_boundaries(segments: list[SpeakerSegment]) -> tuple[list[fl
     return boundaries, boundary_details
 
 
-def _merge_boundaries(
-    whisper_boundaries: Optional[list[float]],
-    speaker_boundaries: Optional[list[float]],
-    epsilon: float = SPEAKER_BOUNDARY_EPSILON_SEC,
-) -> list[float]:
-    """
-    Merge Whisper segment boundaries with speaker boundaries.
-    
-    Speaker boundaries get higher priority. Boundaries within epsilon
-    seconds of each other are deduplicated.
-    
-    Args:
-        whisper_boundaries: Timestamps from Whisper segment boundaries
-        speaker_boundaries: Timestamps from speaker changes
-        epsilon: Maximum distance (seconds) to consider boundaries as duplicates
-        
-    Returns:
-        Merged and deduplicated list of boundary timestamps
-    """
-    # Handle None cases
-    if whisper_boundaries is None and speaker_boundaries is None:
-        return []
-    if whisper_boundaries is None:
-        return sorted(speaker_boundaries) if speaker_boundaries else []
-    if speaker_boundaries is None:
-        return sorted(whisper_boundaries)
-    
-    # Combine all boundaries
-    all_boundaries = list(speaker_boundaries) + list(whisper_boundaries)
-    
-    if not all_boundaries:
-        return []
-    
-    # Sort boundaries
-    all_boundaries.sort()
-    
-    # Deduplicate boundaries that are very close together
-    # Keep the first one in each cluster (which will be from speaker if present)
-    merged = []
-    i = 0
-    
-    while i < len(all_boundaries):
-        current = all_boundaries[i]
-        merged.append(current)
-        
-        # Skip any boundaries within epsilon of current
-        j = i + 1
-        while j < len(all_boundaries) and all_boundaries[j] - current <= epsilon:
-            j += 1
-        
-        i = j
-    
-    return merged
-
-
 def write_diarization_dump(
     diarization_result: DiarizationResult,
     output_file: str,
@@ -344,7 +284,6 @@ def write_diarization_dump(
         f.write(f"Total speaker segments: {len(diarization_result['segments'])}\n")
         f.write(f"Speaker boundaries used: {len(diarization_result['speaker_boundaries'])}\n")
         f.write(f"Min segment duration for boundary: {MIN_SPEAKER_SEGMENT_SEC}s\n")
-        f.write(f"Boundary merge epsilon: {SPEAKER_BOUNDARY_EPSILON_SEC}s\n")
         f.write("\n")
         
         # All raw speaker segments
@@ -412,4 +351,3 @@ def write_diarization_dump(
         f.write("=" * 60 + "\n")
         f.write("END OF DIARIZATION DUMP\n")
         f.write("=" * 60 + "\n")
-

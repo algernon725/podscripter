@@ -122,19 +122,16 @@ flowchart TD
 - **Speaker Diarization** (`speaker_diarization.py`) - Optional
   - `diarize_audio(...)` performs speaker detection using pyannote.audio
   - `_extract_speaker_boundaries(...)` extracts speaker change timestamps; returns both filtered boundaries and detailed `BoundaryInfo` for debugging
-  - `_merge_boundaries(...)` merges speaker and Whisper boundaries with deduplication
   - `write_diarization_dump(...)` writes comprehensive debug file with raw segments, boundary analysis, and merge details
   - Boundaries represent high-confidence sentence break hints
   - Debug dump (`--dump-diarization`) aids troubleshooting when speaker changes don't trigger sentence breaks
 
 - **Sentence Splitting** (`sentence_splitter.py`) - NEW in v0.4.0
   - **Unified `SentenceSplitter` class**: Consolidates all sentence boundary logic
-  - Tracks punctuation provenance (Whisper vs our logic)
   - Coordinates speaker context with punctuation decisions
-  - Supports multiple splitting modes (semantic, punctuation, hybrid, preserve)
   - **Intelligent Whisper period removal**: Removes periods before same-speaker connectors
   - Priority hierarchy: Grammatical guards → Speaker continuity → Speaker boundaries → Whisper boundaries → Semantic splitting
-  - Enables comprehensive debugging with split metadata
+  - Returns the Whisper periods it removed (`removed_periods`) for debug logging
 
 - **Sentence Formatting** (`sentence_formatter.py`) - NEW in v0.5.0
   - **Unified `SentenceFormatter` class**: Consolidates all post-processing merge operations
@@ -403,7 +400,6 @@ Threading through pipeline:
 
 Configuration:
 - `DEFAULT_DIARIZATION_DEVICE = "cpu"` (can use GPU if available)
-- `SPEAKER_BOUNDARY_EPSILON_SEC = 1.0` (merge boundaries within 1s)
 - `MIN_SPEAKER_SEGMENT_SEC = 0.5` (v0.4.2: lowered from 2.0s to capture brief speaker changes while filtering noise)
 
 Debugging:
@@ -428,7 +424,7 @@ Debugging:
 ## Key files
 
 - `podscripter.py`: orchestration, chunking, ASR, output
-- `sentence_splitter.py`: unified sentence splitting with punctuation provenance tracking (v0.4.0+)
+- `sentence_splitter.py`: unified sentence splitting (v0.4.0+)
 - `sentence_formatter.py`: unified post-processing merge operations with speaker-aware decisions (v0.5.0+)
 - `punctuation_restorer.py`: terminal punctuation, Spanish formatting, splitting thresholds
 - `domain_utils.py`: centralized domain detection, masking, and Spanish false domain prevention

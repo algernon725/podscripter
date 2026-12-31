@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-12-31
+
+Internal cleanup: transcripts don't change. Removes about 400 lines that only tests used, or that nothing used.
+
+### Changed
+- **`--dump-diarization`**: the dump no longer has the "Boundary merge epsilon: 1.0s" line. That setting had no effect.
+
+### Removed
+- **The `mode` parameter of `SentenceSplitter.split()`**: it had no effect. Code that still passes it now gets a `TypeError`. The returned metadata no longer has `split_metadata` and `added_periods`, which were always empty.
+
+### Developers
+- **Functions only tests used** (#48): `_violates_grammatical_rules()` and `_char_positions_to_word_indices()` (`punctuation_restorer.py`); `_is_spanish_word()`, `_get_domain_safe_split_pattern()`, `create_domain_aware_regex()` and `apply_safe_text_processing()` (`domain_utils.py`); `_merge_boundaries()` (`speaker_diarization.py`).
+- **Values never used**: `_extract_whisper_punctuation()` and `SentenceMetadata` (`sentence_splitter.py`), the `speaker_boundaries` parameter of `_assemble_sentences()` (`podscripter.py`), and `SPEAKER_BOUNDARY_PRIORITY`, `WHISPER_BOUNDARY_PRIORITY` and `SPEAKER_BOUNDARY_EPSILON_SEC` (`speaker_diarization.py`).
+- **Verified**: 143 transcripts rebuilt offline before and after (11 Spanish episodes, with and without speakers, each also run through the en, fr, de, pt and generic rules, plus 11 with the punctuation removed): byte-identical.
+- **Minor bump (0.24.0)**: internal removal with no change in transcripts, as in 0.23.0.
+
+### Tests
+- `test_whisper_boundary_integration.py`: 33 assertions checked an old copy of the rule that stops a sentence from ending on words like "y" or "de". They now check the rule the pipeline uses, with the same results.
+- `test_no_unreachable_code.py`: a test no longer counts as a caller. Imports are followed, aliases included, and a method no longer hides an unused function with the same name. Public functions the pipeline doesn't call are listed in `PUBLIC_API`.
+- Deleted 28 tests that only covered the removed functions, including all of `test_speaker_diarization_integration.py`.
+- Suite: **748 passed / 35 xfailed** (was 776 / 35).
+
 ## [0.23.1] - 2026-12-31
 
 Spanish transcripts no longer join separate sentences that happen to look like a place name, or replies from two different speakers.

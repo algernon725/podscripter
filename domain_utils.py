@@ -8,7 +8,6 @@ domain handling across the codebase.
 """
 
 import re
-from typing import Callable
 
 from language_support import is_tailored
 
@@ -92,11 +91,6 @@ def _is_excluded_label(label: str, language: str | None = None) -> bool:
     if language and language.lower() == 'pt':
         return bool(re.match(rf"^({PORTUGUESE_EXCLUSIONS})$", label, re.IGNORECASE))
     return False
-
-
-def _is_spanish_word(label: str) -> bool:
-    """Back-compat alias for `_is_excluded_label` with no language context."""
-    return _is_excluded_label(label)
 
 
 def mask_domains(text: str, use_exclusions: bool = True, language: str | None = None) -> str:
@@ -261,67 +255,3 @@ def fix_spaced_domains(text: str, use_exclusions: bool = True, language: str | N
     fixed = re.sub(rf"\b([a-zA-Z0-9\u00C0-\u017F\-]+)\.\s+({single_tlds})\b", _fix_single_tld, fixed, flags=re.IGNORECASE)
     
     return fixed
-
-
-def _get_domain_safe_split_pattern() -> str:
-    """
-    Get a regex pattern for splitting text that won't break domains.
-    
-    Returns:
-        Regex pattern that can be used with masked text to split sentences
-        while preserving domain integrity
-    """
-    # This pattern splits on sentence terminators followed by whitespace and capital letters
-    # It should be used on masked text where domains are protected
-    return rf"(?<=[.!?])\s+(?=[A-Z{UPPER_ACCENTED}¿¡])"
-
-
-def apply_safe_text_processing(text: str, processing_func: Callable[[str], str], use_exclusions: bool = True, language: str | None = None) -> str:
-    r"""
-    Apply text processing function while protecting domains from modification.
-    
-    Args:
-        text: Input text
-        processing_func: Function that processes text (e.g., adds spaces, changes case)
-        use_exclusions: Whether to apply Spanish word exclusions (default True)
-        language: Language code for language-specific exclusions
-        
-    Returns:
-        Processed text with domains protected
-        
-    Example:
-        def add_spaces(s): return re.sub(r'\.([A-Z])', r'. \\1', s)
-        apply_safe_text_processing("Visit google.com.Then go home", add_spaces)
-        -> "Visit google.com. Then go home"
-    """
-    masked = mask_domains(text, use_exclusions, language)
-    processed = processing_func(masked)
-    return unmask_domains(processed)
-
-
-def create_domain_aware_regex(pattern: str, replacement: str, use_exclusions: bool = True, language: str | None = None) -> Callable[[str], str]:
-    r"""
-    Create a domain-aware regex function that masks domains before applying the regex.
-    
-    Args:
-        pattern: Regex pattern to apply
-        replacement: Replacement string
-        use_exclusions: Whether to apply Spanish word exclusions (default True)
-        language: Language code for language-specific exclusions
-        
-    Returns:
-        Function that applies the regex while protecting domains
-        
-    Example:
-        space_after_period = create_domain_aware_regex(r'\.([A-Z])', r'. \\1')
-        result = space_after_period("Visit google.com.Then go home")
-        # -> "Visit google.com. Then go home"
-    """
-    def _domain_aware_sub(text: str) -> str:
-        return apply_safe_text_processing(
-            text, 
-            lambda s: re.sub(pattern, replacement, s, flags=re.IGNORECASE), 
-            use_exclusions,
-            language
-        )
-    return _domain_aware_sub

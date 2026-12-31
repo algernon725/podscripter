@@ -7,10 +7,8 @@ Tests the centralized domain detection, masking, and unmasking utilities.
 
 from domain_utils import (
     mask_domains, unmask_domains, fix_spaced_domains,
-    apply_safe_text_processing, create_domain_aware_regex,
-    _get_domain_safe_split_pattern, _is_spanish_word
+    _is_excluded_label
 )
-import re
 import pytest
 
 pytestmark = pytest.mark.core
@@ -20,13 +18,13 @@ def test_spanish_word_detection():
     """Test Spanish word exclusion logic."""
     spanish_words = ["uno", "dos", "tres", "este", "esta", "muy", "el", "la"]
     for word in spanish_words:
-        assert _is_spanish_word(word), f"{word} should be detected as Spanish word"
-        assert _is_spanish_word(word.upper()), f"{word.upper()} should be detected as Spanish word"
-        assert _is_spanish_word(word.capitalize()), f"{word.capitalize()} should be detected as Spanish word"
+        assert _is_excluded_label(word), f"{word} should be detected as Spanish word"
+        assert _is_excluded_label(word.upper()), f"{word.upper()} should be detected as Spanish word"
+        assert _is_excluded_label(word.capitalize()), f"{word.capitalize()} should be detected as Spanish word"
 
     non_spanish = ["google", "github", "amazon", "microsoft", "facebook"]
     for word in non_spanish:
-        assert not _is_spanish_word(word), f"{word} should NOT be detected as Spanish word"
+        assert not _is_excluded_label(word), f"{word} should NOT be detected as Spanish word"
 
 
 def test_domain_masking():
@@ -88,37 +86,6 @@ def test_spaced_domain_fixing():
         )
 
 
-def test_safe_text_processing():
-    """Test safe text processing that protects domains."""
-    def add_spaces_after_periods(text):
-        return re.sub(r'\.([A-Z])', r'. \1', text)
-
-    test_cases = [
-        ("Visit google.com.Then go home", "Visit google.com. Then go home"),
-        ("Go to uno.de.Después come", "Go to uno.de. Después come"),
-        ("Check github.de.Es muy bueno", "Check github.de. Es muy bueno"),
-    ]
-
-    for input_text, expected in test_cases:
-        result = apply_safe_text_processing(input_text, add_spaces_after_periods)
-        assert result == expected, f"For '{input_text}': expected '{expected}', got '{result}'"
-
-
-def test_domain_aware_regex():
-    """Test domain-aware regex creation."""
-    space_after_period = create_domain_aware_regex(r'\.([A-Z])', r'. \1')
-
-    test_cases = [
-        ("Visit google.com.Then go", "Visit google.com. Then go"),
-        ("Go to uno.de.Después ven", "Go to uno. de. Después ven"),
-        ("Check sites: github.de.Es bueno", "Check sites: github.de. Es bueno"),
-    ]
-
-    for input_text, expected in test_cases:
-        result = space_after_period(input_text)
-        assert result == expected, f"For '{input_text}': expected '{expected}', got '{result}'"
-
-
 def test_roundtrip_processing():
     """Test that masking and unmasking is reversible for real domains."""
     test_cases = [
@@ -139,12 +106,6 @@ def test_integration_with_user_case():
 
     masked = mask_domains(user_input, use_exclusions=True)
     assert "uno__DOT__de" not in masked, f"uno.de should NOT be masked: {masked}"
-
-    def add_space_after_period(text):
-        return re.sub(r'\.([A-Z])', r'. \1', text)
-
-    result = apply_safe_text_processing(user_input, add_space_after_period)
-    assert result is not None
 
 
 def test_escucha_it_false_domain():
@@ -256,10 +217,3 @@ def test_spanish_domain_behavior_unchanged():
     text = "Necesita ser tratada. De hecho naturales. Es bueno"
     assert fix_spaced_domains(text, language='es') == text
     assert "google__DOT__com" in mask_domains("Visita google.com ahora", language='es')
-
-
-def test_domain_safe_split_pattern_covers_portuguese_capitals():
-    """The split pattern must recognize Ã/Õ/Ç as sentence-initial capitals."""
-    pattern = _get_domain_safe_split_pattern()
-    for ch in ("Ã", "Õ", "Ç", "Â", "Ê", "Ô", "À"):
-        assert re.search(pattern, f"fim. {ch}gua"), f"{ch} not treated as a capital"
