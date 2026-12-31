@@ -19,7 +19,7 @@ def test_spanish_y_number():
 
     text_with_period = text + "."
     splitter = SentenceSplitter('es', _get_language_config('es'))
-    sentence_objs, _ = splitter.split(text_with_period, mode='semantic')
+    sentence_objs, _ = splitter.split(text_with_period)
     sentences = [s.text for s in sentence_objs]
 
     assert not any(s.strip().endswith("y.") or s.strip().endswith("y") for s in sentences), \

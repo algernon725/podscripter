@@ -1126,7 +1126,7 @@ def _convert_speaker_segments_to_char_ranges(
     return speaker_char_ranges
 
 
-def _assemble_sentences(all_text: str, all_segments: list[dict], lang_for_punctuation: str | None, quiet: bool, speaker_boundaries: list[float] | None = None, speaker_segments: list[dict] | None = None) -> tuple[list[Sentence], list]:
+def _assemble_sentences(all_text: str, all_segments: list[dict], lang_for_punctuation: str | None, quiet: bool, speaker_segments: list[dict] | None = None) -> tuple[list[Sentence], list]:
     # Normalize person initials and organizational acronyms for ALL languages
     # This prevents false sentence breaks when names like "C.S. Lewis" or "J.K. Rowling"
     # appear in non-English transcriptions (e.g., Spanish podcasts discussing English authors)
@@ -1433,7 +1433,7 @@ def _transcribe_with_sentences(
         if diarization_result:
             speaker_segments_list = diarization_result['segments']
         
-        sentences, merge_metadata = _assemble_sentences(all_text, all_segments, lang_for_punctuation, quiet, speaker_boundaries=speaker_boundaries, speaker_segments=cast(list[dict], speaker_segments_list))
+        sentences, merge_metadata = _assemble_sentences(all_text, all_segments, lang_for_punctuation, quiet, speaker_segments=cast(list[dict], speaker_segments_list))
         all_segments = sorted(all_segments, key=lambda d: d["start"]) if all_segments else []
 
         output_path_txt: str | None = None
