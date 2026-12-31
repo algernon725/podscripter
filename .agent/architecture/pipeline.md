@@ -169,6 +169,6 @@ Env vars: `HF_TOKEN` (alternative to `--hf-token`); precedence CLI flag > enviro
 
 Error handling: `DiarizationError` raised on failure; gracefully degrades (logs warning, continues without speaker boundaries); tip suggests `--hf-token`/`HF_TOKEN` for first-time use.
 
-Performance: ~10-30% overhead depending on audio length; CPU by default (same device as Whisper); GPU via `device="cuda"`; caching speeds subsequent runs.
+Performance: on the CPU, diarization can take longer than transcription (10 minutes of audio on a Ryzen 5 9600X: 180 s against 77 s for Whisper `medium`), nearly all of it in the speaker embedding model. CPU by default; GPU via `--diarization-device cuda` or `diarization_device="cuda"`, which leaves Whisper's device alone. On AMD the segmentation model stays on the CPU (`_move_pipeline_to_gpu()`).
 
 CLI flags: see [CLI spec](cli-spec.md) (`--enable-diarization`, `--min-speakers`, `--max-speakers`, `--hf-token`, `--dump-diarization`).
