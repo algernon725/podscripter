@@ -30,7 +30,6 @@ This module consolidates all post-processing merge operations that were
 previously scattered across podscripter.py:
 - Domain merges: "example." + "com" → "example.com"
 - Decimal merges: "99." + "9%" → "99.9%"
-- Spanish appositive merges: ", de Texas. Estados Unidos" → ", de Texas, Estados Unidos"
 - Emphatic word merges: "No. No. No." → "No, no, no."
 
 Benefits:
@@ -49,7 +48,6 @@ from dataclasses import dataclass
 from sentence_splitter import Sentence, Utterance
 from domain_utils import SINGLE_TLDS_CONSERVATIVE
 from language_support import is_tailored
-from punctuation_restorer import _es_merge_appositive_location_breaks
 
 logger = logging.getLogger("podscripter.formatter")
 
@@ -57,7 +55,7 @@ logger = logging.getLogger("podscripter.formatter")
 @dataclass
 class MergeMetadata:
     """Metadata about a merge operation."""
-    merge_type: str  # 'domain', 'decimal', 'appositive', 'emphatic'
+    merge_type: str  # 'domain', 'decimal', 'emphatic'
     sentence1_idx: int
     sentence2_idx: int
     reason: str
@@ -138,12 +136,6 @@ class SentenceFormatter:
         sentences = self._merge_decimals(sentences)
         self._build_sentence_word_ranges(sentences)
         logger.debug(f"After decimal merge: {len(sentences)} sentences (was {initial_count})")
-        
-        if self.language == 'es':
-            initial_count = len(sentences)
-            sentences = self._merge_spanish_appositives(sentences)
-            self._build_sentence_word_ranges(sentences)
-            logger.debug(f"After appositive merge: {len(sentences)} sentences (was {initial_count})")
         
         initial_count = len(sentences)
         sentences = self._merge_emphatic_words(sentences)
@@ -572,50 +564,6 @@ class SentenceFormatter:
             i += 1
         
         return merged
-    
-    def _merge_spanish_appositives(self, sentences: List[Sentence]) -> List[Sentence]:
-        """
-        Merge Spanish location appositives (ES only).
-        
-        Reformats: ", de Texas. Estados Unidos" → ", de Texas, Estados Unidos"
-        
-        Args:
-            sentences: List of Sentence objects
-            
-        Returns:
-            List with Spanish appositives merged
-        """
-        if not sentences:
-            return sentences
-        
-        try:
-            # Extract text for processing
-            sentence_texts = [s.text if isinstance(s, Sentence) else s for s in sentences]
-            
-            # Call the existing helper function
-            result_texts = _es_merge_appositive_location_breaks(sentence_texts)
-            
-            # Reconstruct Sentence objects
-            # Note: This is a simplified approach - we're assuming the merge function
-            # preserves the order and we can map back to original Sentence objects
-            # For now, we'll just wrap the text results in Sentence objects
-            result = []
-            for text in result_texts:
-                # Try to find matching original sentence
-                found = False
-                for orig_sent in sentences:
-                    if isinstance(orig_sent, Sentence) and orig_sent.text == text:
-                        result.append(orig_sent)
-                        found = True
-                        break
-                if not found:
-                    # This is a merged sentence - create new Sentence object without utterances
-                    result.append(Sentence(text=text, utterances=[], speaker=None))
-            
-            return result
-        except Exception as e:
-            logger.warning(f"Failed to merge Spanish appositives: {e}")
-            return sentences
     
     def _merge_emphatic_words(self, sentences: List[Sentence]) -> List[Sentence]:
         """

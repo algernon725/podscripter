@@ -218,45 +218,6 @@ def _normalize_initials_and_acronyms(text: str) -> str:
 
 # (Removed) emphatic repeat merging to simplify maintenance
 
-# Used by SentenceFormatter._merge_spanish_appositives()
-def _es_merge_appositive_location_breaks(sentences: list[str]) -> list[str]:
-    """Merge splits across appositive location chains: ", de <Proper>. <Proper> …" -> ", de <Proper>, <Proper> …".
-
-    This operates at assembly time to fix boundary artifacts that slipped past the splitter.
-    """
-    import logging
-    logger = logging.getLogger("podscripter")
-    
-    merged: list[str] = []
-    i = 0
-    while i < len(sentences):
-        if i + 1 < len(sentences):
-            prev = (sentences[i] or '').strip()
-            curr = (sentences[i + 1] or '').strip()
-            
-            # prev ends with ", de Proper[,.]?" optionally with a trailing period
-            m_prev = re.search(r"^(.*?,\s*de\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑ-]+)\.?$", prev)
-            m_curr = re.match(r"^([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑ-]+)([\s\S]*)$", curr)
-            
-            if m_prev and m_curr:
-                # CRITICAL: Only merge if the second sentence is just a location name with minimal trailing content
-                # Don't merge if it contains additional sentences (indicated by sentence terminators like ., !, ?)
-                trailing_content = (m_curr.group(2) or '').strip()
-                
-                # Allow merging only if trailing content is empty or just a period
-                if not trailing_content or trailing_content == '.':
-                    base = m_prev.group(1)
-                    # Ensure a comma before appositive continuation
-                    if not base.endswith(','):
-                        base = base + ','
-                    cont = m_curr.group(1) + (m_curr.group(2) or '')
-                    merged_text = f"{base} {cont}".strip()
-                    merged.append(merged_text)
-                    i += 2
-                    continue
-        merged.append(sentences[i])
-        i += 1
-    return merged
 
 def _extract_segment_boundaries(text: str, segments: list[dict]) -> list[int]:
     """

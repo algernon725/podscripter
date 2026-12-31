@@ -5,7 +5,6 @@ Unit tests for SentenceFormatter class.
 Tests cover:
 - Domain merge operations with natural language guards
 - Decimal merge operations
-- Spanish appositive merges
 - Emphatic word merges (ES/FR/DE)
 - Speaker boundary enforcement (never merge different speakers)
 - Non-diarization backward compatibility
@@ -14,6 +13,7 @@ Tests cover:
 
 import pytest
 
+from conftest import transcript
 from sentence_formatter import SentenceFormatter, MergeMetadata
 from sentence_splitter import Sentence
 
@@ -221,15 +221,23 @@ def test_domain_merge_triple():
     assert "más información" in result[0], f"Expected remainder in: {result[0]}"
 
 
-def test_spanish_appositive_merge():
-    """", de Santander." + "Colombia." is one place; a full sentence after it is not."""
-    formatter = SentenceFormatter('es', speaker_segments=None)
-    result, _ = formatter.format(["Yo soy Andrea, de Santander.", "Colombia.", "Hola."])
-    assert _texts(result) == ["Yo soy Andrea, de Santander, Colombia.", "Hola."]
-
-    separate = ["Yo soy Andrea, de Santander.", "Colombia es mi país."]
-    result, _ = formatter.format(separate)
-    assert _texts(result) == separate
+@pytest.mark.parametrize("first, reply", [
+    ("El libro que más me gustó en el colegio fue el Quijote, de Cervantes.", "Exacto."),
+    ("Uno de los discos más vendidos de ese año es Antología, de Shakira.", "Claro."),
+])
+def test_one_word_reply_after_de_name_stays_separate(first, reply, tmp_path):
+    """A one-word reply is not joined to a sentence ending in ", de <Name>."."""
+    segments = [
+        {'start': 0.0, 'end': 5.0, 'text': first},
+        {'start': 5.5, 'end': 6.5, 'text': reply},
+    ]
+    speakers = [
+        {'start': 0.0, 'end': 5.2, 'speaker': 'SPEAKER_00'},
+        {'start': 5.4, 'end': 6.6, 'speaker': 'SPEAKER_01'},
+    ]
+    paragraphs = transcript(f"{first} {reply}", 'es', tmp_path,
+                            segments=segments, speaker_segments=speakers, paragraphs=True)
+    assert paragraphs == [first, reply]
 
 
 def test_decimal_merge_basic():

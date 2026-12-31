@@ -138,7 +138,7 @@ flowchart TD
 
 - **Sentence Formatting** (`sentence_formatter.py`) - NEW in v0.5.0
   - **Unified `SentenceFormatter` class**: Consolidates all post-processing merge operations
-  - Handles domain, decimal, appositive, and emphatic word merges in one location
+  - Handles domain, decimal, and emphatic word merges in one location
   - **Speaker-aware merge decisions**: NEVER merges different speakers (prevents cross-speaker bugs)
   - Merge provenance tracking with `MergeMetadata` dataclass
   - Natural language guards prevent false domain merges (e.g., "jugar. Es que..." stays separate)
@@ -161,7 +161,6 @@ flowchart TD
     - Guard comma insertion after greetings: avoid comma after `Hola` when followed by `a`/`para` (e.g., "Hola para todos")
     - When a greeting precedes an inverted mark (`¿`/`¡`), add a comma only if absent to prevent duplicate commas
     - If a sentence begins with a greeting and contains an embedded Spanish question, do not add a leading `¿` at the start; keep only the embedded `¿ … ?`
-  - Spanish appositive merge guard: only merge `..., de <Proper>. <Proper> ...` when the second fragment is just a location continuation (minimal trailing content). Prevents accidental merging when the next sentence contains additional clauses.
   - SRT/VTT normalization in CLI: reading-speed-based cue timing; INFO log summarizes trimmed cues
 
 ## Configuration
@@ -277,7 +276,7 @@ flowchart TD
 - **Problem solved**: Post-processing merge operations were scattered across `podscripter.py` with no coordination with speaker boundaries, causing cross-speaker merge bugs (e.g., "jugar. Es que..." incorrectly merging as "jugar.es" across different speakers).
 - **Solution**: Created unified `SentenceFormatter` class in `sentence_formatter.py` that consolidates ALL post-processing merges
 - **Benefits**:
-  - Single source of truth for all merge operations (domain, decimal, appositive, emphatic)
+  - Single source of truth for all merge operations (domain, decimal, emphatic)
   - Speaker-aware merge decisions: NEVER merges different speakers
   - Merge provenance tracking for debugging
   - Natural language guards prevent false domain merges
