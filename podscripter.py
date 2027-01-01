@@ -312,6 +312,7 @@ def transcribe(
     min_speakers: int | None = None,
     max_speakers: int | None = None,
     hf_token: str | None = None,
+    diarization_device: str | None = None,
     dump_merge_metadata: bool = False,
 ) -> TranscriptionResult:
     """
@@ -346,6 +347,8 @@ def transcribe(
         min_speakers: Minimum number of speakers (None for auto-detect).
         max_speakers: Maximum number of speakers (None for auto-detect).
         hf_token: Hugging Face token for pyannote model access (required for first-time download).
+        diarization_device: Device for speaker diarization, "cpu" or "cuda" (None = same as
+                            `device`). "cuda" includes AMD GPUs on a ROCm build of PyTorch.
         dump_merge_metadata: If True, also write sentence merge provenance to
                              `<basename>_merges.txt` in `output_dir` (requires `write_output=True`).
 
@@ -398,6 +401,7 @@ def transcribe(
         min_speakers=min_speakers,
         max_speakers=max_speakers,
         hf_token=hf_token,
+        diarization_device=diarization_device,
         dump_merge_metadata=dump_merge_metadata,
     )
 
@@ -1258,6 +1262,7 @@ def _transcribe_with_sentences(
     min_speakers: int | None = None,
     max_speakers: int | None = None,
     hf_token: str | None = None,
+    diarization_device: str | None = None,
     dump_merge_metadata: bool = False,
 ) -> TranscriptionResult:
     _t0 = time.time()
@@ -1301,7 +1306,7 @@ def _transcribe_with_sentences(
                 min_speakers=min_speakers,
                 max_speakers=max_speakers,
                 token=token,
-                device=device,
+                device=diarization_device or device,
             )
             speaker_boundaries = diarization_result['speaker_boundaries']
         except Exception as e:
@@ -1504,6 +1509,7 @@ def main():
     parser.add_argument("--min-speakers", dest="min_speakers", type=int, default=None, help="Minimum number of speakers (optional, auto-detect if not specified)")
     parser.add_argument("--max-speakers", dest="max_speakers", type=int, default=None, help="Maximum number of speakers (optional, auto-detect if not specified)")
     parser.add_argument("--hf-token", dest="hf_token", default=None, help="Hugging Face token for pyannote models (required for first-time download)")
+    parser.add_argument("--diarization-device", dest="diarization_device", choices=["cpu", "cuda"], default=None, help="Device for speaker diarization (default: cpu). Experimental: 'cuda' uses the GPU, including AMD GPUs in the ROCm image")
     vg = parser.add_mutually_exclusive_group(); vg.add_argument("--quiet", action="store_true", help="Reduce log output"); vg.add_argument("--verbose", action="store_true", help="Verbose log output (default)"); vg.add_argument("--debug", action="store_true", help="Debug log output (shows detailed sentence splitting decisions)"); parser.set_defaults(verbose=True)
     # Defaults for VAD
     parser.set_defaults(vad_filter=DEFAULT_VAD_FILTER)
@@ -1569,6 +1575,7 @@ def main():
             min_speakers=args.min_speakers,
             max_speakers=args.max_speakers,
             hf_token=args.hf_token,
+            diarization_device=args.diarization_device,
             dump_merge_metadata=args.dump_merge_metadata,
         )
         if not quiet and result.get("detected_language"):

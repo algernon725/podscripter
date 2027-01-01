@@ -184,6 +184,7 @@ flowchart TD
   - `--min-speakers <int>` (minimum number of speakers for diarization; default auto-detect)
   - `--max-speakers <int>` (maximum number of speakers for diarization; default auto-detect)
   - `--hf-token <str>` (Hugging Face token for pyannote model access; required for first download)
+  - `--diarization-device {cpu,cuda}` (experimental; device for diarization only, default `cpu`; AMD GPUs need the `Dockerfile.rocm` image, and a missing or failing GPU falls back to the CPU)
   - `--dump-diarization` (write diarization debug dump to `<basename>_diarization.txt`; requires `--enable-diarization`)
   - `--quiet`/`--verbose`/`--debug` (mutually exclusive; default verbose)
     - `--debug` shows detailed sentence splitting decisions and speaker segment tracking

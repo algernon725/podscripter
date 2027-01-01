@@ -66,6 +66,7 @@ class DiarizationResult(TypedDict):
     num_speakers: int
     speaker_boundaries: list[float]  # Speaker change timestamps
     filtered_boundaries: list["BoundaryInfo"]  # Detailed info about filtered boundaries
+    device: str  # Device that produced the result ("cpu" after a GPU fallback)
 
 
 class DiarizationError(Exception):
@@ -104,6 +105,37 @@ def _share_repeated_audio(embedding_model) -> None:
     embedding_model.forward = forward
 
 
+def _load_pipeline(token: Optional[str]):
+    """Load the pre-trained pyannote pipeline (pyannote.audio 4.x, community-1) on the CPU."""
+    from pyannote.audio import Pipeline
+
+    pipeline = Pipeline.from_pretrained(DIARIZATION_MODEL_ID, token=token)
+    if pipeline is None:
+        raise DiarizationError(
+            "Failed to load diarization pipeline "
+            f"'{DIARIZATION_MODEL_ID}' (check token/model access)"
+        )
+    # Private attribute: re-check when changing the pyannote.audio==4.0.4 pin.
+    _share_repeated_audio(pipeline._embedding.model_)
+    return pipeline
+
+
+def _move_pipeline_to_gpu(pipeline) -> None:
+    """
+    Move the pipeline to the GPU, except for the segmentation model on AMD.
+
+    PyTorch's ROCm builds also call the GPU "cuda". There, pyannote's segmentation LSTM
+    can fail to compile (pyannote-audio #1995). It stays on the CPU, where it is cheap:
+    0.6 s for a 2-minute clip.
+    """
+    import torch
+
+    pipeline.to(torch.device("cuda"))
+    if torch.version.hip:
+        # Private attribute: re-check when changing the pyannote.audio==4.0.4 pin.
+        pipeline._segmentation.to(torch.device("cpu"))
+
+
 def diarize_audio(
     media_file: str,
     *,
@@ -120,16 +152,17 @@ def diarize_audio(
         min_speakers: Minimum number of speakers (None for auto-detect)
         max_speakers: Maximum number of speakers (None for auto-detect)
         token: Hugging Face token for model access
-        device: Device to run on ("cpu" or "cuda")
+        device: Device to run on ("cpu" or "cuda"; "cuda" also means an AMD GPU when
+            PyTorch is a ROCm build). A GPU that is missing or fails falls back to the CPU.
     
     Returns:
-        DiarizationResult with segments, speaker count, and boundaries
+        DiarizationResult with segments, speaker count, boundaries, and the device used
         
     Raises:
         DiarizationError: If diarization fails
     """
     try:
-        from pyannote.audio import Pipeline
+        import pyannote.audio  # noqa: F401
     except ImportError as e:
         raise DiarizationError(
             "pyannote.audio not installed. Install with: pip install pyannote.audio"
@@ -140,28 +173,15 @@ def diarize_audio(
         raise DiarizationError(f"Media file not found: {media_file}")
     
     try:
-        # Load the pre-trained pipeline (pyannote.audio 4.x, community-1)
-        logger.info(f"Loading speaker diarization model ({DIARIZATION_MODEL_ID})...")
-        pipeline = Pipeline.from_pretrained(
-            DIARIZATION_MODEL_ID,
-            token=token
-        )
-        if pipeline is None:
-            raise DiarizationError(
-                "Failed to load diarization pipeline "
-                f"'{DIARIZATION_MODEL_ID}' (check token/model access)"
-            )
-        # Private attribute: re-check when changing the pyannote.audio==4.0.4 pin.
-        _share_repeated_audio(pipeline._embedding.model_)
+        import torch
 
-        # Move to specified device
-        if device == "cuda":
-            import torch
-            if torch.cuda.is_available():
-                pipeline.to(torch.device("cuda"))
-            else:
-                logger.warning("CUDA requested but not available, using CPU")
-                device = "cpu"
+        logger.info(f"Loading speaker diarization model ({DIARIZATION_MODEL_ID})...")
+        pipeline = _load_pipeline(token)
+
+        use_gpu = device == "cuda"
+        if use_gpu and not torch.cuda.is_available():
+            logger.warning("CUDA requested but not available, using CPU")
+            use_gpu = False
         
         # Configure speaker count if specified
         params = {}
@@ -174,7 +194,6 @@ def diarize_audio(
         # transcription, and pass pyannote an in-memory waveform. This bypasses
         # torchcodec's chunked MP3 decoding (sample-count mismatches at lossy
         # frame boundaries) and handles video containers (MP4, etc.).
-        import torch
         from faster_whisper.audio import decode_audio
         audio = decode_audio(str(media_file), sampling_rate=DIARIZATION_SAMPLE_RATE)
         audio_input = {
@@ -183,8 +202,23 @@ def diarize_audio(
         }
         
         # Run diarization
-        logger.info(f"Running speaker diarization on {media_path.name}...")
-        output = pipeline(audio_input, **params)
+        logger.info(
+            f"Running speaker diarization on {media_path.name} "
+            f"(device: {'GPU' if use_gpu else 'CPU'})..."
+        )
+        if use_gpu:
+            try:
+                _move_pipeline_to_gpu(pipeline)
+                output = pipeline(audio_input, **params)
+            except Exception as e:
+                logger.warning(f"Speaker diarization failed on the GPU: {e}. Retrying on the CPU.")
+                use_gpu = False
+                # Reload: after a GPU error the weights may be stuck on the GPU.
+                pipeline = _load_pipeline(token)
+                output = pipeline(audio_input, **params)
+        else:
+            output = pipeline(audio_input, **params)
+        used_device = "cuda" if use_gpu else "cpu"
         
         # pyannote 4.x returns an object with .speaker_diarization attribute
         diarization = output.speaker_diarization
@@ -207,7 +241,8 @@ def diarize_audio(
                 "segments": [],
                 "num_speakers": 0,
                 "speaker_boundaries": [],
-                "filtered_boundaries": []
+                "filtered_boundaries": [],
+                "device": used_device,
             }
         
         # Extract speaker boundaries (where speakers change)
@@ -219,7 +254,8 @@ def diarize_audio(
             "segments": segments,
             "num_speakers": len(speakers),
             "speaker_boundaries": boundaries,
-            "filtered_boundaries": boundary_details
+            "filtered_boundaries": boundary_details,
+            "device": used_device,
         }
         
     except Exception as e:
