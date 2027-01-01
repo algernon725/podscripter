@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from speaker_diarization import DiarizationResult
 
 from pydub import AudioSegment
+import ctranslate2
 from faster_whisper import WhisperModel
 from tempfile import TemporaryDirectory, NamedTemporaryFile
 
@@ -120,6 +121,10 @@ DEFAULT_CHUNK_SEC = 480
 DEFAULT_OVERLAP_SEC = 3
 DEFAULT_BEAM_SIZE = 3
 DEFAULT_COMPUTE_TYPE = "auto"
+# What "auto" means on a GPU. faster-whisper itself would pick int8_float16, but on an AMD
+# R9700 float16 was about 10% faster, gave the same text when repeated, and stayed closest
+# to the uncompressed model.
+GPU_COMPUTE_TYPE = "float16"
 DEFAULT_DEVICE = "cpu"
 DEFAULT_MODEL_NAME = "medium"
 
@@ -279,6 +284,50 @@ def _resolve_cpu_threads(cli_value: int | None) -> int:
         )
     return _detect_cpu_count()
 
+def _whisper_gpu_available() -> bool:
+    """Whether Whisper's engine (CTranslate2) can use a GPU; a CPU-only build says no."""
+    try:
+        return ctranslate2.get_cuda_device_count() > 0
+    except Exception:
+        return False
+
+def _detect_gpu() -> str | None:
+    """
+    Name and memory of the GPU, e.g. "AMD Radeon AI PRO R9700, 32 GB"; None without one.
+
+    Asks PyTorch, which is already installed for speaker diarization. Importing it takes a
+    moment, so call this only when a GPU was requested.
+    """
+    try:
+        import torch
+        if not torch.cuda.is_available():
+            return None
+        gpu = torch.cuda.get_device_properties(0)
+        return f"{gpu.name}, {round(gpu.total_memory / 2**30)} GB"
+    except Exception:
+        return None
+
+def _gpu_status(whisper_device: str, diarization_device: str | None, requested: bool) -> str:
+    """
+    The banner's GPU line: whether this run uses a GPU, for which steps, and which GPU.
+
+    Args:
+        whisper_device: Device Whisper will really use.
+        diarization_device: Device requested for diarization; None when it is not enabled.
+        requested: Whether the GPU was asked for, so that not getting one can be reported.
+    """
+    if not requested:
+        return "disabled"
+    gpu = _detect_gpu()
+    steps = []
+    if whisper_device == "cuda":
+        steps.append("transcription")
+    if diarization_device == "cuda" and gpu:
+        steps.append("speaker diarization")
+    if not steps:
+        return "disabled (no usable GPU found)"
+    return f"enabled for {' and '.join(steps)} ({gpu or 'unknown GPU'})"
+
 def _positive_int(value: str) -> int:
     """argparse type: accept only integers >= 1."""
     try:
@@ -331,7 +380,9 @@ def transcribe(
         single_call: If True, transcribe the whole file in one pass; otherwise chunk with overlap.
         model: Optional preloaded faster_whisper.WhisperModel instance to reuse.
         model_name: Model name to load if `model` is not provided.
-        device: Compute device for model loading (e.g., "cpu").
+        device: Device for Whisper, and for diarization unless `diarization_device` is set:
+                "cpu" or "cuda" ("cuda" includes AMD GPUs with the ROCm image). If the GPU is
+                missing or fails, a warning is logged and the step runs on the CPU.
         compute_type: Faster-Whisper compute type (e.g., "auto", "int8", "float16").
         beam_size: Beam size passed to transcription.
         cpu_threads: CPU threads for CTranslate2 (None = OMP_NUM_THREADS if set, else the
@@ -405,7 +456,7 @@ def transcribe(
         dump_merge_metadata=dump_merge_metadata,
     )
 
-def _display_transcription_info(media_file, model_name, language, beam_size, compute_type, output_format, translate_to_english: bool, *, cpu_threads: int | None = None):
+def _display_transcription_info(media_file, model_name, language, beam_size, compute_type, output_format, translate_to_english: bool, *, cpu_threads: int | None = None, gpu_status: str = "disabled"):
     logger.info("\n" + "="*60)
     logger.info("TRANSCRIPTION PARAMETERS")
     logger.info("="*60)
@@ -424,6 +475,7 @@ def _display_transcription_info(media_file, model_name, language, beam_size, com
     logger.info(f"Compute type:     {compute_type}")
     if cpu_threads is not None:
         logger.info(f"CPU threads:      {cpu_threads}")
+    logger.info(f"GPU:              {gpu_status}")
     logger.info(f"Output format:    {output_format}")
     logger.info("="*60 + "\n")
 
@@ -1239,6 +1291,64 @@ def _assemble_sentences(all_text: str, all_segments: list[dict], lang_for_punctu
 
     # v0.5.0: Return both sentences and merge metadata
     return sentences, merge_metadata
+def _run_whisper(
+    model: WhisperModel, media_file: str, language: str | None, *, single_call: bool, beam_size: int,
+    overlap_sec: int, translate_to_english: bool, vad_filter: bool, vad_speech_pad_ms: int, quiet: bool,
+) -> tuple[str, list[dict], str | None]:
+    """
+    Transcribe the whole file with `model`, in one call or in overlapping chunks.
+
+    Returns:
+        (text, segments, detected language); the language is None unless it was auto-detected.
+
+    Raises:
+        TranscriptionError: If Whisper fails on any part
+    """
+    detected_language = None
+    if single_call:
+        if not quiet:
+            logger.info("Transcribing full file in a single call (no manual chunking)...")
+        all_text = ""; all_segments = []
+        try:
+            segments, info = _transcribe_file(model, media_file, language, beam_size, translate_to_english=translate_to_english, vad_filter=vad_filter, vad_speech_pad_ms=vad_speech_pad_ms)
+            if language is None:
+                detected_language = info.language
+                if not quiet:
+                    logger.info(f"Auto-detected language: {detected_language} (confidence: {info.language_probability:.2f})")
+            accum, text, _ = _accumulate_segments(segments, 0.0, last_end=0.0)
+            all_segments.extend(accum); all_text += (text + " ")
+        except Exception as e:
+            raise TranscriptionError(f"Error during transcription: {e}")
+    else:
+        if not quiet:
+            logger.info("Splitting media into chunks with overlap...")
+        all_text = ""; all_segments = []
+        with TemporaryDirectory() as tmp_dir:
+            chunk_infos = _split_audio_with_overlap(media_file, chunk_length_sec=DEFAULT_CHUNK_SEC, overlap_sec=overlap_sec, chunk_dir=Path(tmp_dir))
+            if not quiet:
+                logger.info("Transcribing chunks...")
+            last_global_end = 0.0; prev_prompt = None
+            for idx, info in enumerate(chunk_infos, 1):
+                chunk_file = info['path']; chunk_start = info['start_sec']
+                if not quiet:
+                    logger.info(f"Transcribing chunk {idx}/{len(chunk_infos)}: {chunk_file} (start={chunk_start:.2f}s)")
+                try:
+                    segments, info = _transcribe_file(model, chunk_file, language, beam_size, prev_prompt=prev_prompt, translate_to_english=translate_to_english, vad_filter=vad_filter, vad_speech_pad_ms=vad_speech_pad_ms)
+                    if idx == 1 and language is None:
+                        detected_language = info.language
+                        if not quiet:
+                            logger.info(f"Auto-detected language: {detected_language} (confidence: {info.language_probability:.2f})")
+                    chunk_segs, text, last_global_end = _accumulate_segments(segments, chunk_start, last_global_end)
+                    all_segments.extend(chunk_segs); all_text += text.strip() + "\n"
+                    prev_prompt = (all_text[-PROMPT_TAIL_CHARS:]).strip() if all_text else None
+                except Exception as e:
+                    raise TranscriptionError(f"Error during transcription: {e}")
+                finally:
+                    cf = Path(chunk_file)
+                    if cf.exists():
+                        cf.unlink()
+    return all_text, all_segments, detected_language
+
 def _transcribe_with_sentences(
     media_file: str,
     output_dir: str | Path | None,
@@ -1283,12 +1393,23 @@ def _transcribe_with_sentences(
         out_dir = None
     language = validate_language_code(language)
     effective_cpu_threads = _resolve_cpu_threads(cpu_threads)
+    loaded_here = model is None
+    whisper_device = device if loaded_here else getattr(getattr(model, "model", None), "device", "cpu")
+    effective_diarization_device = (diarization_device or device) if enable_diarization else None
+    gpu_requested = "cuda" in (whisper_device, effective_diarization_device)
+    if loaded_here and device == "cuda" and not _whisper_gpu_available():
+        logger.warning("No GPU that Whisper can use was found, transcribing on the CPU")
+        # A GPU-only compute type would make the CPU model fail to load.
+        whisper_device, compute_type = "cpu", DEFAULT_COMPUTE_TYPE
+    if loaded_here and whisper_device == "cuda" and compute_type == "auto":
+        compute_type = GPU_COMPUTE_TYPE
     if not quiet:
         _display_transcription_info(
             media_file, model_name, language, beam_size, compute_type, output_format,
             translate_to_english,
             # A caller-supplied model was built with its own thread count; ours is unused.
             cpu_threads=None if model is not None else effective_cpu_threads,
+            gpu_status=_gpu_status(whisper_device, effective_diarization_device, gpu_requested),
         )
     
     # Perform speaker diarization if enabled
@@ -1306,7 +1427,7 @@ def _transcribe_with_sentences(
                 min_speakers=min_speakers,
                 max_speakers=max_speakers,
                 token=token,
-                device=diarization_device or device,
+                device=effective_diarization_device,
             )
             speaker_boundaries = diarization_result['speaker_boundaries']
         except Exception as e:
@@ -1318,52 +1439,34 @@ def _transcribe_with_sentences(
         try:
             if not quiet:
                 logger.info(f"Loading transcription model ({_whisper_display_name(model_name)})...")
-            model = _load_model(model_name, device, compute_type, effective_cpu_threads)
+            try:
+                model = _load_model(model_name, whisper_device, compute_type, effective_cpu_threads)
+            except Exception as e:
+                if whisper_device != "cuda":
+                    raise
+                logger.warning(f"Could not load Whisper on the GPU: {e}. Using the CPU.")
+                whisper_device = "cpu"
+                model = _load_model(model_name, "cpu", DEFAULT_COMPUTE_TYPE, effective_cpu_threads)
         except Exception as e:
             raise ModelLoadError(f"Error loading faster-whisper model: {e}")
-    detected_language = None
-    if single_call:
-        if not quiet:
-            logger.info("Transcribing full file in a single call (no manual chunking)...")
-        all_text = ""; all_segments = []
+    def run_whisper(whisper_model):
+        return _run_whisper(
+            whisper_model, media_file, language, single_call=single_call, beam_size=beam_size,
+            overlap_sec=overlap_sec, translate_to_english=translate_to_english,
+            vad_filter=vad_filter, vad_speech_pad_ms=vad_speech_pad_ms, quiet=quiet,
+        )
+
+    try:
+        all_text, all_segments, detected_language = run_whisper(model)
+    except TranscriptionError as e:
+        if not (loaded_here and whisper_device == "cuda"):
+            raise
+        logger.warning(f"{e}. This happened on the GPU, so transcription starts again on the CPU.")
         try:
-            segments, info = _transcribe_file(model, media_file, language, beam_size, translate_to_english=translate_to_english, vad_filter=vad_filter, vad_speech_pad_ms=vad_speech_pad_ms)
-            if language is None:
-                detected_language = info.language
-                if not quiet:
-                    logger.info(f"Auto-detected language: {detected_language} (confidence: {info.language_probability:.2f})")
-            accum, text, _ = _accumulate_segments(segments, 0.0, last_end=0.0)
-            all_segments.extend(accum); all_text += (text + " ")
-        except Exception as e:
-            raise TranscriptionError(f"Error during transcription: {e}")
-    else:
-        if not quiet:
-            logger.info("Splitting media into chunks with overlap...")
-        all_text = ""; all_segments = []
-        with TemporaryDirectory() as tmp_dir:
-            chunk_infos = _split_audio_with_overlap(media_file, chunk_length_sec=DEFAULT_CHUNK_SEC, overlap_sec=overlap_sec, chunk_dir=Path(tmp_dir))
-            if not quiet:
-                logger.info("Transcribing chunks...")
-            last_global_end = 0.0; prev_prompt = None
-            for idx, info in enumerate(chunk_infos, 1):
-                chunk_file = info['path']; chunk_start = info['start_sec']
-                if not quiet:
-                    logger.info(f"Transcribing chunk {idx}/{len(chunk_infos)}: {chunk_file} (start={chunk_start:.2f}s)")
-                try:
-                    segments, info = _transcribe_file(model, chunk_file, language, beam_size, prev_prompt=prev_prompt, translate_to_english=translate_to_english, vad_filter=vad_filter, vad_speech_pad_ms=vad_speech_pad_ms)
-                    if idx == 1 and language is None:
-                        detected_language = info.language
-                        if not quiet:
-                            logger.info(f"Auto-detected language: {detected_language} (confidence: {info.language_probability:.2f})")
-                    chunk_segs, text, last_global_end = _accumulate_segments(segments, chunk_start, last_global_end)
-                    all_segments.extend(chunk_segs); all_text += text.strip() + "\n"
-                    prev_prompt = (all_text[-PROMPT_TAIL_CHARS:]).strip() if all_text else None
-                except Exception as e:
-                    raise TranscriptionError(f"Error during transcription: {e}")
-                finally:
-                    cf = Path(chunk_file)
-                    if cf.exists():
-                        cf.unlink()
+            model = _load_model(model_name, "cpu", DEFAULT_COMPUTE_TYPE, effective_cpu_threads)
+        except Exception as load_error:
+            raise ModelLoadError(f"Error loading faster-whisper model: {load_error}")
+        all_text, all_segments, detected_language = run_whisper(model)
     base_name = Path(media_file).stem
     if output_format in SUBTITLE_FORMATS:
         all_segments = sorted(all_segments, key=lambda d: d["start"]) if all_segments else []
@@ -1495,6 +1598,7 @@ def main():
     parser.add_argument("--output_format", choices=OUTPUT_FORMATS, default="txt", help="Output format (txt, srt or vtt)")
     parser.add_argument("--single", action="store_true", help="Transcribe the entire file in a single call (no manual chunking)")
     parser.add_argument("--translate", action="store_true", help="Translate output to English (sets Whisper task=translate)")
+    parser.add_argument("--device", choices=["cpu", "cuda"], default=DEFAULT_DEVICE, help="Device for transcription and speaker diarization (default: cpu). Experimental: 'cuda' uses the GPU, including AMD GPUs in the ROCm image")
     parser.add_argument("--compute-type", dest="compute_type", default=DEFAULT_COMPUTE_TYPE, choices=["auto", "int8", "int8_float16", "int8_float32", "float16", "float32"], help="faster-whisper compute type")
     parser.add_argument("--beam-size", dest="beam_size", type=int, default=DEFAULT_BEAM_SIZE, help="Beam size for decoding (default: 3)")
     parser.add_argument("--cpu-threads", dest="cpu_threads", type=_positive_int, default=None, help="CPU threads for Whisper/CTranslate2 (default: auto-detect; OMP_NUM_THREADS is honored when set)")
@@ -1509,7 +1613,7 @@ def main():
     parser.add_argument("--min-speakers", dest="min_speakers", type=int, default=None, help="Minimum number of speakers (optional, auto-detect if not specified)")
     parser.add_argument("--max-speakers", dest="max_speakers", type=int, default=None, help="Maximum number of speakers (optional, auto-detect if not specified)")
     parser.add_argument("--hf-token", dest="hf_token", default=None, help="Hugging Face token for pyannote models (required for first-time download)")
-    parser.add_argument("--diarization-device", dest="diarization_device", choices=["cpu", "cuda"], default=None, help="Device for speaker diarization (default: cpu). Experimental: 'cuda' uses the GPU, including AMD GPUs in the ROCm image")
+    parser.add_argument("--diarization-device", dest="diarization_device", choices=["cpu", "cuda"], default=None, help="Device for speaker diarization only (default: same as --device)")
     vg = parser.add_mutually_exclusive_group(); vg.add_argument("--quiet", action="store_true", help="Reduce log output"); vg.add_argument("--verbose", action="store_true", help="Verbose log output (default)"); vg.add_argument("--debug", action="store_true", help="Debug log output (shows detailed sentence splitting decisions)"); parser.set_defaults(verbose=True)
     # Defaults for VAD
     parser.set_defaults(vad_filter=DEFAULT_VAD_FILTER)
@@ -1564,6 +1668,7 @@ def main():
             single_call=args.single,
             translate_to_english=args.translate,
             model_name=effective_model_name,
+            device=args.device,
             compute_type=args.compute_type,
             beam_size=args.beam_size,
             cpu_threads=args.cpu_threads,

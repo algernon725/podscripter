@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.0] - 2026-12-31
+
+Transcription can now run on an AMD graphics card too. With both steps on the card, a 32-minute episode takes 2 min 11 s instead of 7 min 29 s. This is optional and experimental, and the CPU is still the default.
+
+### Added
+- **`--device {cpu,cuda}`**: chooses where transcription and speaker detection run. With `cuda` on a Radeon AI PRO R9700, Whisper `medium` is about 4 times faster than on a Ryzen 5 9600X. If the card is missing or fails, a warning says so and that step runs on the CPU, so you still get the whole transcript. Only tested on that one card; NVIDIA cards are untested.
+- **A `GPU:` line in the banner at the start**: shows whether the graphics card is used, for which steps, and its name and memory. For example: `enabled for transcription and speaker diarization (AMD Radeon AI PRO R9700, 32 GB)`.
+
+### Changed
+- **`--diarization-device`**: now defaults to the same as `--device`. It still sets the device for speaker detection alone.
+- **The text on the graphics card is not identical to the CPU's**: about 4% of the words differed in one episode. It is not less accurate: on 131 recordings with known transcripts, 5.5% of the words were wrong on the card and 5.8% on the CPU.
+
+### Upgrading
+- To use an AMD card, rebuild the image: `podman build -f Dockerfile.rocm -t podscripter-rocm .` An image built for 0.25.0 still runs, but transcribes on the CPU. The normal image doesn't need a rebuild.
+
+### Developers
+- **Compute type**: on a GPU, `auto` now means `float16` (`GPU_COMPUTE_TYPE`), not faster-whisper's own choice, `int8_float16`. It was about 10% faster, gave the same text when repeated, and differed from a full-precision CPU run in 0.3% of the words on episode 319. The CPU's `int8` differed in 4.0%.
+- **`transcribe(device="cuda")`**: a missing or failing GPU now falls back to the CPU instead of raising `ModelLoadError` or `TranscriptionError`. A model passed in by the caller is never replaced.
+- **`_run_whisper()`** (`podscripter.py`): the transcription loop, moved out of `_transcribe_with_sentences()` so that it can start again on the CPU.
+- **`Dockerfile.rocm`**: PyTorch 2.11.0 for ROCm 7.2 (was 2.8.0 for ROCm 6.4) and CTranslate2's AMD build of 4.9.4. CTranslate2 uses the ROCm libraries inside PyTorch, through links in `torch/lib`. `CT2_CUDA_ALLOCATOR=cub_caching` avoids an AMD memory bug that gives wrong text (CTranslate2 #2090).
+- **`.dockerignore`**: leaves out `.bench-cache/`, which can hold over 1 GB of benchmark audio.
+- **Verified on the R9700**: speaker segments are identical to the CPU's on 11 full episodes with the new PyTorch, and two runs of episode 319 gave byte-identical files. On the CPU, a 5-minute clip gives the same transcript as before.
+- **Minor bump (0.26.0)**: adds an option.
+
+### Tests
+- New `test_gpu_device.py`: a GPU that is missing, can't load the model or fails halfway still gives the whole transcript, and the banner only names a GPU that is used. It needs no GPU.
+- Suite: **763 passed / 35 xfailed** (was 755 / 35).
+
 ## [0.25.0] - 2026-12-31
 
 Speaker detection can now run on an AMD graphics card, about four times faster than on the CPU, with the same speakers and the same transcript. This is optional and experimental: without the new option, nothing changes.

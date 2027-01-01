@@ -1,6 +1,7 @@
 # Exclude large local media from build context
 audio-files/
 models/
+.bench-cache/
 
 # Python cache files
 __pycache__/
