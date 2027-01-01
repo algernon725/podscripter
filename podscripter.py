@@ -135,8 +135,10 @@ def _whisper_display_name(model_name: str) -> str:
 
 DEDUPE_EPSILON_SEC = 0.05
 PROMPT_TAIL_CHARS = 200
-# In test episodes, real speech reached 10 letters ("no" five times) and Whisper's loops had 66 or more.
-LOOP_MIN_LETTERS = 30
+# Repeats in a row -> letters they must add up to. In test episodes, real speech had at most 10
+# letters in four or more repeats ("no" five times) and 36 in three ("alojamientos"). Whisper's
+# loops had 66 or more, and 72 or more in three.
+LOOP_MIN_LETTERS = {3: 60, 4: 30}
 # About 200 characters. That kept the punctuation in 15 test windows; no previous text lost some.
 RETRY_PROMPT_TOKENS = 60
 # Share of the letters. Checked on 61 redone windows with known text: every one it accepted was right.
@@ -885,15 +887,20 @@ def _letters_only(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.lower())
 
 
-def _is_looping(text: str) -> bool:
+def _is_looping(text: str, text_before: str = "") -> bool:
     """
     True if Whisper is stuck on a phrase, as in "Gracias. Gracias. Gracias. Gracias. Gracias."
 
-    People repeat short words too ("No, no, no, no, no."), so four repeats in a row only count
-    when they add up to LOOP_MIN_LETTERS.
+    People repeat short words too ("No, no, no, no, no."), so repeats only count when they add up
+    to LOOP_MIN_LETTERS. Repeats that start in `text_before` count if they go on in `text`.
     """
-    repeats = re.finditer(r"(.{2,60}?)\1{3,}", _letters_only(text))
-    return any(len(m.group()) >= LOOP_MIN_LETTERS for m in repeats)
+    before = _letters_only(text_before)
+    letters = before + _letters_only(text)
+    return any(
+        len(m.group()) >= min_letters and m.end() > len(before)
+        for times, min_letters in LOOP_MIN_LETTERS.items()
+        for m in re.finditer(rf"(.{{2,60}}?)\1{{{times - 1},}}", letters)
+    )
 
 
 def _punctuation_density(text: str) -> float:
@@ -927,13 +934,14 @@ class _WindowRetryModel(WhisperModel):
         def text_of(attempt):
             return tokenizer.decode(attempt[0].sequences_ids[0])
 
-        def loops(attempt):
-            max_ratio = options.compression_ratio_threshold
-            return _is_looping(text_of(attempt)) or (max_ratio is not None and attempt[3] > max_ratio)
-
         # A prompt is a start token, the previous text, and then the part that is always there.
         bare_prompt = self.get_prompt(tokenizer, [], without_timestamps=options.without_timestamps)
         previous_text = prompt[1:-len(bare_prompt)]
+        text_before = tokenizer.decode(previous_text[-RETRY_PROMPT_TOKENS:])
+
+        def loops(attempt):
+            max_ratio = options.compression_ratio_threshold
+            return _is_looping(text_of(attempt), text_before) or (max_ratio is not None and attempt[3] > max_ratio)
 
         # First without faster-whisper's own retries: they keep the previous text and pick words
         # at random, so they are slow and differ from run to run.

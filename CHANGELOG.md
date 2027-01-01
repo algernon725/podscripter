@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.28.1] - 2027-01-01
+
+Catches more of the repeated sentences that 0.27.1 left in, which showed up as the same subtitle line three times.
+
+### Fixed
+- **The same sentence three times in a row**: now transcribed again, like the longer repeats since 0.27.1. Until now that took four. Sometimes the extra copies had taken the place of something that was said.
+
+### Known limits
+- A sentence that Whisper writes twice in a row is not caught, because people do say things twice.
+
+### Developers
+- **`LOOP_MIN_LETTERS`**: three repeats in a row count from 60 letters in total; four or more still count from 30. In test episodes, real speech had at most 36 letters in three repeats, and Whisper's loops 72 or more.
+- **Repeats across two windows**: `_is_looping()` also looks at the end of the previous text, for two copies at the end of one 30 s window and a third at the start of the next.
+- **Measured with `large-v3` on the GPU**: on 8 long recordings with known transcripts (en/es/fr), word errors went from 6.9% to 5.8% (`medium`: 5.7%) and extra words from 368 to 197. Of 11 Spanish episodes, only 317 changed: an invented line that came three times is gone. `medium` gave identical text on episodes 313, 319 and 321.
+- **Japanese to English**: 0.27.1 listed this as not tried. On a 30-minute podcast episode (`large-v3 --single --translate`), its fix removed both long loops, and of 54 words from the episode's vocabulary list, 42 instead of 29 came out with their English meaning. With this release it is 49.
+- **Patch bump (0.28.1)**: fixes wrong output.
+
+### Tests
+- `test_whisper_window_retry.py`: three repeats, and repeats across two windows.
+- Suite: **798 passed** (was 792).
+
 ## [0.28.0] - 2027-01-01
 
 Test cleanup: transcripts don't change.

@@ -30,11 +30,23 @@ LOOP = "¡Gracias! ¡Gracias! ¡Gracias! ¡Gracias! ¡Gracias!"
     # Real speech in Episodio313 and 321.
     ("No, no, no, no, no. Escucha bien. Escucha, edicto. Yo no dije adicto.", False),
     ("Ah, ¿en serio? Sí, sí, sí, sí.", False),
+    # Three in a row: a whole sentence counts, a word that speakers go back to doesn't (Episodio317).
+    ("I can't wait to see my favorite singer. I can't wait to see my favorite singer. I can't wait to see my favorite singer.", True),
+    ("Alojamientos. ¿Alojamientos? Alojamientos.", False),
     ("Yo llegué a mi casa a las once anoche. Yo llegué a mi casa a las once anoche.", False),
     ("", False),
 ])
 def test_is_looping(text, expected):
     assert podscripter._is_looping(text) is expected
+
+
+@pytest.mark.parametrize("before, text, expected", [
+    ("Me encanta este grupo. Tengo muchas ganas de verlo. Tengo muchas ganas de verlo.", "Tengo muchas ganas de verlo. Estoy feliz.", True),
+    ("Me encanta este grupo. Tengo muchas ganas de verlo. Tengo muchas ganas de verlo.", "Estoy feliz.", False),
+    ("Tengo muchas ganas de verlo. " * 3, "Estoy feliz.", False),  # over before this window
+])
+def test_is_looping_across_two_windows(before, text, expected):
+    assert podscripter._is_looping(text, before) is expected
 
 
 def run_window(monkeypatch, answers, previous_text=LONG_TEXT, previous_words="Hola, ¿cómo estás?"):
@@ -105,6 +117,14 @@ def test_normal_window_runs_once_with_all_previous_text(monkeypatch):
 def test_unsure_window_still_gets_faster_whispers_own_retries(monkeypatch):
     _, attempts = run_window(monkeypatch, {("all", 1): (SPEECH, -2.0), ("all", 2): (SPEECH, -0.5)})
     assert attempts == [(LONG_TEXT, 1), (LONG_TEXT, 2)]
+
+
+def test_third_repeat_at_the_start_of_a_window_is_redone(monkeypatch):
+    """Two copies end one window, the third starts the next and takes the place of speech."""
+    line = "Tengo muchas ganas de verlo en la tele."
+    answers = {("all", 1): (line + " Estoy feliz.", -0.1), ("none", 2): (SPEECH, -0.1), ("end", 1): (line + " " + SPEECH, -0.1)}
+    text, _ = run_window(monkeypatch, answers, previous_words=f"{line} {line}")
+    assert text == SPEECH
 
 
 PUNCTUATED = (
