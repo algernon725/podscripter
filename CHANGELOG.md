@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.1] - 2027-01-01
+
+Fixes two ways a transcript could go wrong partway through and stay wrong: Whisper repeating the same words over and over, and Whisper no longer writing punctuation.
+
+### Fixed
+- **Repeated words, mostly with `--model large-v3`**: a word or phrase could come many times in a row in place of real sentences, for example `¡Gracias! ¡Gracias! ¡Gracias!…` in episode 319. podscripter now notices this and transcribes that part again. It happened in 7 of 11 full Spanish episodes, and now in none.
+- **Punctuation that stops partway**: Whisper could stop writing punctuation and not start again for many minutes. That part is now transcribed again too. In one 4-minute stretch of episode 319, the default model on the CPU wrote no punctuation at all, and now punctuates most of it.
+- Both work for every model and mode, including `--single` and `--translate`. Other parts of the transcript are not touched.
+
+### Known limits
+- A phrase that Whisper invents only once, or repeats two or three times, is not caught.
+- Whisper can still leave out something that was said, also in a part that is transcribed again. In episode 321, a listener's review of two sentences is now missing with `large-v3`, as it already was with `medium`.
+- Not yet tried on Japanese audio translated to English.
+
+### Developers
+- **Cause**: each 30 s window gets the previous text as context (`condition_on_previous_text=True`). A loop, or text without punctuation, becomes the context of the next window, and spreads.
+- **`_WindowRetryModel`** (`podscripter.py`), returned by `_load_model()`, overrides `WhisperModel.generate_with_fallback()`. faster-whisper doesn't document that method; a test fails if it changes. A model that the caller passes to `transcribe()` doesn't get the retry.
+- **Loops** (`_is_looping()`, or faster-whisper's compression limit): the window is redone without the previous text, and with only the end of it (`RETRY_PROMPT_TOKENS`). The second keeps the punctuation, and is used if it has all the words of the first (`_has_words_of()`). Four repeats in a row only count from 30 letters (`LOOP_MIN_LETTERS`), so a speaker's `No, no, no, no, no` is left alone.
+- **Lost punctuation** (`MIN_PUNCTUATION`): the window is redone without the previous text, and the result is used if it has punctuation and the same words.
+- **Why not turn the previous text off**: it gave fewer word errors with `large-v3` (4.6%), but some long recordings came back without a single comma.
+- **Measured on the GPU**: `large-v3` on 8 long recordings with known transcripts (en/es/fr): word errors 9.2% -> 6.9%, Spanish 11.2% -> 6.5%, French 10.8% -> 7.9%, but English 3.3% -> 5.8% (one recording, in two modes). `medium` has 5.7% there. The 11 episodes took 5% less time. `medium` gave identical text on episodes 313, 319 and 321.
+- **Patch bump (0.27.1)**: fixes wrong output.
+
+### Tests
+- New `test_whisper_window_retry.py`.
+- Suite: **791 passed / 35 xfailed** (was 765 / 35).
+
 ## [0.27.0] - 2026-12-31
 
 Documentation and a test: transcripts don't change.

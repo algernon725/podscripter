@@ -36,7 +36,9 @@ import sys
 import os
 import time
 import argparse
+import difflib
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import TypedDict, TYPE_CHECKING, cast
 
@@ -133,6 +135,14 @@ def _whisper_display_name(model_name: str) -> str:
 
 DEDUPE_EPSILON_SEC = 0.05
 PROMPT_TAIL_CHARS = 200
+# In test episodes, real speech reached 10 letters ("no" five times) and Whisper's loops had 66 or more.
+LOOP_MIN_LETTERS = 30
+# About 200 characters. That kept the punctuation in 15 test windows; no previous text lost some.
+RETRY_PROMPT_TOKENS = 60
+# Share of the letters. Checked on 61 redone windows with known text: every one it accepted was right.
+RETRY_MIN_SAME_WORDS = 0.9
+# Marks per 100 letters. Normal speech has 3 to 5; when Whisper drops punctuation, close to 0.
+MIN_PUNCTUATION = 1.0
 DEFAULT_VAD_FILTER = True
 # Below faster-whisper's default of 400 on purpose. 400 was in effect first, and was lowered
 # in 2025-08 right after a "first words drop" fix. Over 11 full episodes, 400 also lost more
@@ -870,8 +880,98 @@ def _accumulate_segments(model_segments, chunk_start: float, last_end: float, ep
     text = "\n".join(d["text"].strip() for d in deduped)
     return deduped, text, new_last
 
+def _letters_only(text: str) -> str:
+    """Lowercase without spaces and punctuation, to compare text in any language."""
+    return re.sub(r"[\W_]+", "", text.lower())
+
+
+def _is_looping(text: str) -> bool:
+    """
+    True if Whisper is stuck on a phrase, as in "Gracias. Gracias. Gracias. Gracias. Gracias."
+
+    People repeat short words too ("No, no, no, no, no."), so four repeats in a row only count
+    when they add up to LOOP_MIN_LETTERS.
+    """
+    repeats = re.finditer(r"(.{2,60}?)\1{3,}", _letters_only(text))
+    return any(len(m.group()) >= LOOP_MIN_LETTERS for m in repeats)
+
+
+def _punctuation_density(text: str) -> float:
+    """Punctuation marks per 100 letters."""
+    return 100 * len(re.findall(r"[.,;:!?…。、，！？؟،।]", text)) / max(1, len(_letters_only(text)))
+
+
+def _has_words_of(text: str, other: str) -> bool:
+    """True if `text` has the words of `other` in the same order. It may have more."""
+    letters, other_letters = _letters_only(text), _letters_only(other)
+    blocks = difflib.SequenceMatcher(None, letters, other_letters, autojunk=False).get_matching_blocks()
+    return sum(block.size for block in blocks) >= RETRY_MIN_SAME_WORDS * len(other_letters)
+
+
+class _WindowRetryModel(WhisperModel):
+    """
+    Whisper that redoes a 30 s window when it repeats itself or stops writing punctuation.
+
+    Each window gets the previous text as context (`condition_on_previous_text`). That keeps the
+    style steady, but problems too: a repeated phrase, or text without punctuation, becomes the
+    context of the next window and spreads, sometimes to the end of the file. It happens most
+    with `large-v3`. Other windows are not changed.
+    """
+
+    # Called by faster-whisper once per window. Not documented API: test_whisper_window_retry.py
+    # fails if a new version changes it.
+    def generate_with_fallback(self, encoder_output, prompt, tokenizer, options):
+        def generate(window_prompt, window_options):
+            return super(_WindowRetryModel, self).generate_with_fallback(encoder_output, window_prompt, tokenizer, window_options)
+
+        def text_of(attempt):
+            return tokenizer.decode(attempt[0].sequences_ids[0])
+
+        def loops(attempt):
+            max_ratio = options.compression_ratio_threshold
+            return _is_looping(text_of(attempt)) or (max_ratio is not None and attempt[3] > max_ratio)
+
+        # A prompt is a start token, the previous text, and then the part that is always there.
+        bare_prompt = self.get_prompt(tokenizer, [], without_timestamps=options.without_timestamps)
+        previous_text = prompt[1:-len(bare_prompt)]
+
+        # First without faster-whisper's own retries: they keep the previous text and pick words
+        # at random, so they are slow and differ from run to run.
+        once = replace(options, temperatures=options.temperatures[:1])
+        first = generate(prompt, once)
+
+        if loops(first):
+            # Without previous text the words are right, but the style can change to short
+            # fragments. With the end of it the style stays, but speech can get lost.
+            right_words = generate(bare_prompt, options)
+            if len(previous_text) > RETRY_PROMPT_TOKENS:
+                short_prompt = self.get_prompt(tokenizer, previous_text[-RETRY_PROMPT_TOKENS:], without_timestamps=options.without_timestamps)
+                right_style = generate(short_prompt, once)
+                if not loops(right_style) and _has_words_of(text_of(right_style), text_of(right_words)):
+                    logger.debug("Whisper repeated itself, redid 30 s with the end of the previous text")
+                    return right_style
+            logger.debug("Whisper repeated itself, redid 30 s without the previous text")
+            return right_words
+
+        text = text_of(first)
+        if (
+            len(_letters_only(text)) >= 100
+            and _punctuation_density(text) < MIN_PUNCTUATION
+            and _punctuation_density(tokenizer.decode(previous_text)) > 0  # not a language that has none
+        ):
+            redone = generate(bare_prompt, once)
+            redone_text = text_of(redone)
+            if not loops(redone) and _punctuation_density(redone_text) >= MIN_PUNCTUATION and _has_words_of(text, redone_text):
+                logger.debug("Whisper stopped writing punctuation, redid 30 s without the previous text")
+                return redone
+
+        unsure = options.log_prob_threshold is not None and first[1] < options.log_prob_threshold
+        silent = options.no_speech_threshold is not None and first[0].no_speech_prob > options.no_speech_threshold
+        return generate(prompt, options) if unsure and not silent else first
+
+
 def _load_model(model_name: str, device: str, compute_type: str, cpu_threads: int) -> WhisperModel:
-    return WhisperModel(model_name, device=device, compute_type=compute_type, cpu_threads=cpu_threads)
+    return _WindowRetryModel(model_name, device=device, compute_type=compute_type, cpu_threads=cpu_threads)
 
 
 def _convert_speaker_timestamps_to_char_positions(

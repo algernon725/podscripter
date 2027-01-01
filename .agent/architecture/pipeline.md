@@ -56,7 +56,7 @@ Two supported modes:
 
 Common settings:
 - `vad_filter=True` by default for both modes; `speech_pad_ms=200`. CLI exposes `--no-vad` and `--vad-speech-pad-ms <int>`.
-- `condition_on_previous_text=True` to keep context continuity.
+- `condition_on_previous_text=True` to keep context continuity. A 30 s window that comes back looping or without punctuation is redone with less or none of it (`_WindowRetryModel`).
 - For chunked mode, pass `initial_prompt` using the last ~200 characters of accumulated text (`PROMPT_TAIL_CHARS=200`).
 - Deduplicate overlap during merge using global timestamps (skip segments that finish before the prior chunk's end).
 - Keep `beam_size` modest (1-3) for long files; `compute_type` default is `auto` on CPU.
