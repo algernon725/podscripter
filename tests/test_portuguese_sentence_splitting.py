@@ -2,9 +2,7 @@
 """
 Test Portuguese sentence splitting and formatting.
 
-Mirrors the per-language splitting suites for en/fr/de. Cases marked xfail are
-limitations shared with en/fr/de, not
-Portuguese-specific regressions -- see the individual reasons.
+Mirrors the per-language splitting suites for en/fr/de.
 """
 
 import pytest
@@ -13,12 +11,6 @@ from conftest import transcript
 pytestmark = pytest.mark.core
 
 PORTUGUESE_SPLITTING_CASES = [
-    pytest.param(
-        "olá como vai você hoje",
-        "Olá, como vai você hoje?",
-        id="greeting-with-question",
-        marks=pytest.mark.xfail(reason="Accepted limitation (#12, #13): no '?' in the input; implicit questions are not detected from text alone"),
-    ),
     pytest.param(
         "é importante que todos estejam presentes",
         "É importante que todos estejam presentes.",
@@ -53,24 +45,6 @@ PORTUGUESE_SPLITTING_CASES = [
         "não sei o que dizer sobre isso",
         "Não sei o que dizer sobre isso.",
         id="declarative-gets-period",
-    ),
-    pytest.param(
-        "eu sou o joão de lisboa portugal",
-        "Eu sou o João de Lisboa, Portugal.",
-        id="location-appositive-comma",
-        marks=pytest.mark.xfail(
-            reason="Accepted limitation (#13): lowercase input gets no proper-noun "
-                   "capitalization, and punctuation missing from the input is not invented"
-        ),
-    ),
-    pytest.param(
-        "a que horas é a reunião amanhã",
-        "A que horas é a reunião amanhã?",
-        id="question-about-time",
-        marks=pytest.mark.xfail(
-            reason="Accepted limitation (#12, #13): no '?' in the input; implicit "
-                   "questions are not detected from text alone"
-        ),
     ),
 ]
 

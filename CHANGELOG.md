@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.28.0] - 2027-01-01
+
+Test cleanup: transcripts don't change.
+
+### Developers
+- **No more expected failures (#57)**: the 35 `xfail` cases in the five `test_*_sentence_splitting.py` files are gone. They expected podscripter to add question marks, commas and capitals to lowercase text without punctuation, which Whisper doesn't produce, and which podscripter stopped guessing in 0.18.0. Written the way Whisper writes them, all 35 sentences come through unchanged.
+- `history.md` and `ARCHITECTURE.md`: updated to match.
+- **Minor bump (0.28.0)**: test work only.
+
+### Tests
+- German decimal case (`Es kostet 3.5 Euro.`): kept, now with realistic input and as a normal passing test.
+- Suite: **792 passed / 0 xfailed** (was 791 / 35).
+
 ## [0.27.1] - 2027-01-01
 
 Fixes two ways a transcript could go wrong partway through and stay wrong: Whisper repeating the same words over and over, and Whisper no longer writing punctuation.
