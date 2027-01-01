@@ -126,7 +126,7 @@ python podscripter.py <media_file> --output_dir <output_dir> \
   [--beam-size <int>] [--cpu-threads <int>] \
   [--no-vad] [--vad-speech-pad-ms <int>] \
   [--enable-diarization] [--min-speakers <int>] [--max-speakers <int>] \
-  [--hf-token <str>] [--diarization-device {cpu,cuda}] \
+  [--hf-token <str>] [--device {cpu,cuda}] [--diarization-device {cpu,cuda}] \
   [--quiet|--verbose|--debug]
 ```
 
@@ -235,7 +235,8 @@ Hoy vamos a hablar de algunos consejos de viaje.
 | `--min-speakers`     | Minimum number of speakers (optional, auto-detect if not specified) |
 | `--max-speakers`     | Maximum number of speakers (optional, auto-detect if not specified) |
 | `--hf-token`         | Hugging Face token for pyannote models (required for first-time download) |
-| `--diarization-device` | Experimental. Where speaker diarization runs: `cpu` (default) or `cuda` (GPU). AMD GPUs need the image built from `Dockerfile.rocm`: see the [setup guide](docs/rocm-experiment.md). If the GPU is missing or fails, it falls back to the CPU |
+| `--device`           | Experimental. Where transcription and speaker diarization run: `cpu` (default) or `cuda` (GPU). AMD GPUs need the image built from `Dockerfile.rocm`: see the [setup guide](docs/rocm-experiment.md). If the GPU is missing or fails, it falls back to the CPU |
+| `--diarization-device` | Experimental. Where speaker diarization alone runs: `cpu` or `cuda` (default: same as `--device`) |
 | `--quiet`/`--verbose`/`--debug` | Log verbosity: `--quiet` suppresses output, `--verbose` is default, `--debug` shows detailed sentence splitting decisions |
 
 

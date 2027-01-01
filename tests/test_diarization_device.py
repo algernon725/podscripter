@@ -82,13 +82,14 @@ def test_diarization_device_does_not_change_whisper_device(monkeypatch, tmp_path
         return {"speaker_boundaries": [], "segments": []}
 
     def stop_model_load(model_name, device, *args):
-        seen["whisper"] = device
+        seen.setdefault("whisper", device)  # a failed GPU load is tried again on the CPU
         raise RuntimeError("stop")
 
     fake_module = types.ModuleType("speaker_diarization")
     fake_module.diarize_audio = fake_diarize
     monkeypatch.setitem(sys.modules, "speaker_diarization", fake_module)
     monkeypatch.setattr(podscripter, "_load_model", stop_model_load)
+    monkeypatch.setattr(podscripter, "_whisper_gpu_available", lambda: True)
     media = tmp_path / "clip.mp3"
     media.write_bytes(b"")
 

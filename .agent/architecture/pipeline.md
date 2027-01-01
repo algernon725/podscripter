@@ -170,6 +170,6 @@ Env vars: `HF_TOKEN` (alternative to `--hf-token`); precedence CLI flag > enviro
 
 Error handling: `DiarizationError` raised on failure; gracefully degrades (logs warning, continues without speaker boundaries); tip suggests `--hf-token`/`HF_TOKEN` for first-time use.
 
-Performance: about 35 s per 5 minutes of audio on a Ryzen 5 9600X (84 s before v0.24.1), nearly all of it in the speaker embedding model. `_share_repeated_audio()` runs that model once per 10 s window; pyannote itself repeats it for each possible speaker. CPU by default; GPU via `--diarization-device cuda` or `diarization_device="cuda"`, which leaves Whisper's device alone. On AMD the segmentation model stays on the CPU (`_move_pipeline_to_gpu()`).
+Performance: about 35 s per 5 minutes of audio on a Ryzen 5 9600X (84 s before v0.24.1), nearly all of it in the speaker embedding model. `_share_repeated_audio()` runs that model once per 10 s window; pyannote itself repeats it for each possible speaker. CPU by default; GPU via `--device cuda` (Whisper too) or `--diarization-device cuda` (diarization only). On AMD the segmentation model stays on the CPU (`_move_pipeline_to_gpu()`).
 
 CLI flags: see [CLI spec](cli-spec.md) (`--enable-diarization`, `--min-speakers`, `--max-speakers`, `--hf-token`, `--dump-diarization`).

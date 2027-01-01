@@ -22,7 +22,8 @@ Related: [Pipeline architecture](pipeline.md) | [Troubleshooting history](../tro
 - `--min-speakers <int>` — minimum speakers for diarization (optional; auto-detect by default).
 - `--max-speakers <int>` — maximum speakers for diarization (optional; auto-detect by default).
 - `--hf-token <str>` — Hugging Face token for first-time model download.
-- `--diarization-device {cpu,cuda}` — experimental; device for diarization only (Whisper stays on the CPU). Default: `cpu`. `cuda` also means an AMD GPU on a ROCm build of PyTorch (`Dockerfile.rocm`). A missing or failing GPU logs a warning and falls back to the CPU.
+- `--device {cpu,cuda}` — experimental; device for Whisper and diarization. Default: `cpu`. `cuda` also means an AMD GPU in the `Dockerfile.rocm` image. On a GPU, `--compute-type auto` means `float16`. A missing or failing GPU logs a warning and that step runs on the CPU. The start banner's `GPU:` line says whether, and for which steps, a GPU is used.
+- `--diarization-device {cpu,cuda}` — experimental; device for diarization only. Default: same as `--device`.
 - `--dump-diarization` — write diarization debug dump to `<basename>_diarization.txt` (requires `--enable-diarization`).
 - `--dump-merge-metadata` — write merge provenance to `<basename>_merges.txt`.
 - `--quiet` / `--verbose` / `--debug` — mutually exclusive; default `--verbose`. `--debug` shows detailed sentence-splitting decisions including speaker segment tracking.

@@ -1,6 +1,6 @@
-# EXPERIMENTAL: AMD GPU (ROCm) image for speaker diarization. See docs/rocm-experiment.md.
-# Same as Dockerfile except that torch and torchaudio are the ROCm builds.
-# Keep the other pins in sync with Dockerfile.
+# EXPERIMENTAL: AMD GPU (ROCm) image for transcription and speaker diarization.
+# See docs/rocm-experiment.md. Differs from Dockerfile in torch, torchaudio, torchcodec and
+# ctranslate2. Keep the other pins in sync with Dockerfile.
 FROM python:3.12-slim
 
 WORKDIR /app
@@ -12,31 +12,58 @@ RUN apt-get update && apt-get install -y \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ROCm builds of torch and torchaudio. The wheels come from PyTorch's own index, so they
-# are installed first; the "torch==2.8.0" requirement below then accepts "2.8.0+rocm6.4".
+# are installed first; the "torch==2.11.0" requirement below then accepts "2.11.0+rocm7.2".
 # The host only needs the amdgpu kernel driver, passed in as /dev/kfd and /dev/dri.
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir \
-    --index-url https://download.pytorch.org/whl/rocm6.4 \
-    torch==2.8.0+rocm6.4 \
-    torchaudio==2.8.0+rocm6.4
+    --index-url https://download.pytorch.org/whl/rocm7.2 \
+    torch==2.11.0+rocm7.2 \
+    torchaudio==2.11.0+rocm7.2
+
+# CTranslate2 (Whisper's engine) for AMD. It is only published as a zip on GitHub.
+RUN python3 -c "import urllib.request as u; u.urlretrieve('https://github.com/OpenNMT/CTranslate2/releases/download/v4.9.4/rocm-python-wheels-Linux.zip', '/tmp/ct2.zip')" && \
+    echo "09589137bfdd0fffdb51f24b5ecc8c40702a325b487be016dc78a4ba76a1f377  /tmp/ct2.zip" | sha256sum -c - && \
+    python3 -m zipfile -e /tmp/ct2.zip /tmp/ct2 && \
+    pip install --no-cache-dir /tmp/ct2/temp-linux/ctranslate2-*-cp312-cp312-*.whl && \
+    rm -rf /tmp/ct2 /tmp/ct2.zip
+
+# It needs three ROCm 7.2 libraries. torch already includes them, but without the version in
+# the file name, so link the names it looks for. Sharing torch's copy also keeps a second
+# ROCm runtime out of the process.
+ENV LD_LIBRARY_PATH=/usr/local/lib/python3.12/site-packages/torch/lib
+RUN cd "$LD_LIBRARY_PATH" && \
+    ln -s libamdhip64.so libamdhip64.so.7 && \
+    ln -s libhipblas.so libhipblas.so.3 && \
+    ln -s libhiprand.so libhiprand.so.1 && \
+    mkdir -p /opt/amdgpu/share && \
+    ln -s /usr/local/lib/python3.12/site-packages/torch/share/libdrm /opt/amdgpu/share/libdrm
+# (The last link is the list of GPU names; without it every card is "AMD Radeon Graphics".)
+
+# Avoids an AMD memory bug that gives wrong text or crashes (CTranslate2 #2090, #2021).
+# It is CTranslate2's own default since 4.8.4; set here so that it can't change unnoticed.
+ENV CT2_CUDA_ALLOCATOR=cub_caching
 
 # Install Python dependencies in fewer layers for better caching
 # pyannote.audio 4.x requires torch>=2.8, torchaudio>=2.8, torchcodec>=0.7
 # torchaudio is version-locked to torch; podscripter itself does not use it for audio loading
-# torchcodec 0.8 is incompatible with torch 2.8 (ABI mismatch), pin to 0.7.0
+# torchcodec 0.11 is the version made for torch 2.11
 # av 19 removed av.open(metadata_errors=...), which faster-whisper <=1.2.1 still passes
 # (faster-whisper's decode_audio also decodes audio for speaker diarization)
 RUN pip install --no-cache-dir \
     faster-whisper \
+    ctranslate2==4.9.4 \
     "av<19" \
     pydub \
-    torch==2.8.0 \
-    torchaudio==2.8.0 \
-    torchcodec==0.7.0 \
+    torch==2.11.0 \
+    torchaudio==2.11.0 \
+    "torchcodec==0.11.*" \
     pyannote.audio==4.0.4 \
     pytest \
     jiwer \
     datasets
+
+# Fail the build, not a transcription, if a library is missing.
+RUN python3 -c "import ctranslate2, torch, faster_whisper, pyannote.audio"
 
 # Copy application code (done last for optimal layer caching)
 COPY . .
