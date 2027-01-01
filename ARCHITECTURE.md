@@ -230,7 +230,7 @@ flowchart TD
   - `multilingual`: cross-language aggregate tests (run by default)
   - `transcription`: integration tests requiring models/media (opt-in via `pytest -m transcription`)
 - Default run (`pytest`) executes core + multilingual; transcription tests are excluded unless explicitly requested
-- 35 test invocations across 5 files are marked `@pytest.mark.xfail` (per-parameter on parametrized tests). These are all verified limitations of sentence splitting/formatting on unpunctuated input. The 50 implicit/verb-first question-detection xfails were retired in v0.10.1 when that issue was closed as an accepted limitation (production relies on Whisper's native punctuation; text-only detection of verb-first questions is inherently ambiguous). Low-value xfail tests (run-on detection, initials, numbers, whisper boundaries) were removed in v0.8.2. The remaining text-only question-detection tests were retired or rewritten for Whisper-punctuated input in v0.18.0, when the sentence-similarity model was removed (#34). See AGENTS.md for root causes and rationale.
+- No test is marked `xfail`. The last 35 were removed in v0.28.0 (#57): they expected podscripter to add question marks, commas and capitals to lowercase, unpunctuated input, which Whisper doesn't produce. See [history.md](.agent/troubleshooting/history.md) for why it doesn't guess those.
 
 ### Real-audio EN/ES/FR test corpus (three tiers)
 
