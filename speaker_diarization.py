@@ -125,8 +125,8 @@ def _move_pipeline_to_gpu(pipeline) -> None:
     Move the pipeline to the GPU, except for the segmentation model on AMD.
 
     PyTorch's ROCm builds also call the GPU "cuda". There, pyannote's segmentation LSTM
-    can fail to compile (pyannote-audio #1995). Segmentation is about 2% of the CPU run
-    time and speaker embeddings nearly all the rest, so it stays on the CPU.
+    can fail to compile (pyannote-audio #1995). It stays on the CPU, where it is cheap:
+    0.6 s for a 2-minute clip.
     """
     import torch
 

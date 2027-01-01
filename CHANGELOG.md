@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.0] - 2026-12-31
+
+Speaker detection can now run on an AMD graphics card, about four times faster than on the CPU, with the same speakers and the same transcript. This is optional and experimental: without the new option, nothing changes.
+
+### Added
+- **`--diarization-device {cpu,cuda}`**: chooses where speaker detection (`--enable-diarization`) runs. The default is still `cpu`. With `cuda` on a Radeon AI PRO R9700, a 32-minute episode went from 7 min 29 s to 5 min 4 s from start to finish, compared with a Ryzen 5 9600X alone. Transcription itself still runs on the CPU.
+- **An image for AMD cards** (`Dockerfile.rocm`): setup and the full command are in [docs/rocm-experiment.md](docs/rocm-experiment.md). It has been tested on one card, the R9700.
+- **Falls back to the CPU**: if the card is missing or fails, a warning says so and speaker detection runs on the CPU, so you still get speaker labels.
+
+### Developers
+- **`transcribe(diarization_device=...)`**: `None` (the default) uses `device`, as before. Whisper's device never follows `diarization_device`.
+- **`diarize_audio()`**: the result has a new `device` key with the device that produced it. After a GPU error the pipeline is reloaded, because its weights may be stuck on the GPU.
+- **On AMD, segmentation stays on the CPU** (`_move_pipeline_to_gpu()`): its LSTM has a reported failure there (pyannote-audio #1995). This uses the private `pipeline._segmentation`, so re-check it when changing the `pyannote.audio==4.0.4` pin.
+- **`Dockerfile.rocm`** is `Dockerfile` with the ROCm 6.4 builds of torch and torchaudio 2.8.0. Keep the other pins in sync with `Dockerfile`.
+- **Verified**: speaker segments on the GPU are identical to the CPU's on 11 full Spanish episodes. Episode 319, run from start to finish on each device, gave byte-identical transcript, raw and diarization files.
+- **Minor bump (0.25.0)**: adds an option.
+
+### Tests
+- New `test_diarization_device.py`: a GPU failure keeps the speaker labels, only AMD keeps segmentation on the CPU, and the new option doesn't move Whisper. It needs no GPU.
+- New `tests/benchmarks/bench_diarization_device.py`: compares speed and speaker labels between devices.
+- Suite: **755 passed / 35 xfailed** (was 749 / 35).
+
 ## [0.24.1] - 2026-12-31
 
 Speaker detection (`--enable-diarization`) is about 2.4 times faster on the CPU, with the same speakers and the same speaker changes.

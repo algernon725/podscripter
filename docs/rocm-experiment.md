@@ -1,8 +1,6 @@
-# Experiment: speaker diarization on an AMD GPU
+# Speaker diarization on an AMD GPU (experimental)
 
-Status: **in progress, not merged.**
-
-This branch can run speaker diarization on an AMD GPU through ROCm. Whisper stays on the CPU, and the CPU remains the default for everything. The target card is a Radeon AI PRO R9700 (gfx1201) on Bazzite with Podman.
+Since v0.25.0, podscripter can run speaker diarization on an AMD GPU through ROCm. Whisper stays on the CPU, and the CPU remains the default for everything. It has been tested on one card, a Radeon AI PRO R9700 (gfx1201), on Bazzite with Podman.
 
 ## Setup
 
@@ -48,7 +46,7 @@ The log says `device: GPU` when the GPU is used. If the GPU fails, a warning say
 
 ## Results
 
-Measured on 2026-12-31 (CPU diarization) and 2027-01-01 (the rest), with the v0.24.1 CPU fix on both sides. CPU: Ryzen 5 9600X. Diarization was timed with `tests/benchmarks/bench_diarization_device.py`.
+Measured on 2026-12-31 with the v0.24.1 CPU fix on both sides. CPU: Ryzen 5 9600X. Diarization was timed with `tests/benchmarks/bench_diarization_device.py`.
 
 | Audio | What was timed | CPU | GPU | Speedup |
 |---|---|---|---|---|
