@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.27.0] - 2026-12-31
+
+Documentation and a test: transcripts don't change.
+
+### Changed
+- **README**: the optional AMD GPU support is now listed under Features, with a short section under Installation on how to set it up.
+
+### Developers
+- **Minor bump (0.27.0)**: documentation and test work only.
+
+### Tests
+- New `test_dockerfiles_in_sync.py`: fails when a package, system package or base image differs between `Dockerfile` and `Dockerfile.rocm`. The packages that need their own AMD version (torch, torchaudio, torchcodec and ctranslate2) are listed in `AMD_SPECIFIC`.
+- Suite: **765 passed / 35 xfailed** (was 763 / 35).
+
 ## [0.26.0] - 2026-12-31
 
 Transcription can now run on an AMD graphics card too. With both steps on the card, a 32-minute episode takes 2 min 11 s instead of 7 min 29 s. This is optional and experimental, and the CPU is still the default.

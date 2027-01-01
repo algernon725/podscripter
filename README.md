@@ -20,6 +20,7 @@
 - **Language Support**: tailored processing for English (en), Spanish (es), French (fr), Portuguese (pt) and experimental German (de). Every other Whisper language is transcribed in generic mode, which keeps Whisper's own punctuation and capitalization.
 - **Sentence Formatting**: Keeps Whisper's own punctuation and splits the text into sentences at speaker changes and Whisper's segment boundaries. Names and places keep the casing Whisper gives them.
 - **Optional Speaker Diarization**: Detect speaker changes for improved sentence boundaries in multi-speaker content (interviews, conversations, podcasts).
+- **Optional AMD GPU Support (experimental)**: A 32-minute episode with speaker diarization took about 2 minutes on a Radeon AI PRO R9700, instead of 7.5 minutes on the processor. See [AMD GPU](#optional-amd-gpu-experimental).
 - **Batch Processing**: Transcribe multiple files using simple shell loops.
 - **Powered by Whisper**: Uses OpenAI's Whisper model for accurate speech recognition.
 - **Hugging Face Integration**: Leverages Hugging Face models and caches for local, offline workflows.
@@ -112,6 +113,16 @@ This opens an interactive terminal inside the container. You'll run all transcri
   ```
 
 >💡 **Model Caching**: The first run will download models (~1-2 GB). Subsequent runs will use cached models for faster startup.
+
+### Optional: AMD GPU (experimental)
+
+You don't need a GPU: podscripter runs on the processor by default. If you have an AMD graphics card on Linux, you can build a second image that runs transcription and speaker diarization on it:
+  ```bash
+  podman build -f Dockerfile.rocm -t podscripter-rocm .
+  ```
+This image is large (about 16 GB) and needs extra options to reach the card. The [AMD GPU guide](docs/rocm-experiment.md) has the full command. Then add `--device cuda` when you transcribe.
+
+It has been tested on one card, a Radeon AI PRO R9700, with Podman on Bazzite. If the GPU is missing or fails, podscripter shows a warning and uses the processor.
 
 ## Usage
 
